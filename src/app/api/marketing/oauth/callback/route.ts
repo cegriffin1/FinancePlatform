@@ -6,6 +6,7 @@ import {
 import { getEnv, hasSupabaseConfig } from "@/lib/env";
 import { createSupabaseServerClient } from "@/infrastructure/supabase/server";
 import { getOrgAuthContext } from "@/application/auth/getOrgAuthContext";
+import { buildTrustedAppCallbackDestination } from "@/lib/environmentIdentity";
 
 /**
  * OAuth callback for social Connected Accounts.
@@ -18,9 +19,10 @@ export async function GET(request: Request) {
   // Read code for presence only — never log or forward it.
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");
-  const appUrl = getEnv().NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
-  // Fixed in-app destination — never derived from query params (open-redirect defense).
-  const dest = new URL(`${appUrl}/app/marketing/connected-accounts`);
+  // Fixed in-app destination from trusted env — never Host header / query (open-redirect defense).
+  const dest = buildTrustedAppCallbackDestination({
+    appUrl: getEnv().NEXT_PUBLIC_APP_URL,
+  });
 
   if (!state) {
     dest.searchParams.set("oauth", "error");

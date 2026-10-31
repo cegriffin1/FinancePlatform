@@ -6,6 +6,7 @@ import {
   META_FUTURE_SCOPES,
   META_GRAPH_API_VERSION,
   META_OAUTH_DIALOG_BASE,
+  assertMetaRedirectMatchesAppUrl,
   assertMetaRedirectUri,
   buildMetaAuthorizeUrl,
   discoverMetaBusinessAssets,
@@ -37,6 +38,7 @@ function setMetaEnv() {
   process.env.META_OAUTH_UNIT_TEST = "1";
   process.env.META_APP_ID = "meta_app_test_id";
   process.env.META_APP_SECRET = "meta_app_test_secret_value";
+  process.env.NEXT_PUBLIC_APP_URL = "https://staging.example.com";
   process.env.META_REDIRECT_URI =
     "https://staging.example.com/api/marketing/oauth/callback";
   process.env.PROVIDER_CREDENTIAL_ENCRYPTION_KEY =
@@ -115,6 +117,24 @@ describe("Meta Graph API helpers", () => {
       assertMetaRedirectUri("http://evil.example/api/marketing/oauth/callback")
         .ok,
     ).toBe(false);
+  });
+
+  it("requires META_REDIRECT_URI origin to match NEXT_PUBLIC_APP_URL", () => {
+    expect(assertMetaRedirectMatchesAppUrl().ok).toBe(true);
+    process.env.NEXT_PUBLIC_APP_URL = "https://other.example.com";
+    const mismatch = assertMetaRedirectMatchesAppUrl();
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) expect(mismatch.code).toBe("META_REDIRECT_ORIGIN_MISMATCH");
+  });
+
+  it("blocks Meta authorize start when redirect origin drifts", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://other.example.com";
+    const started = await startMetaOauthAuthorization({
+      organizationId: ORG,
+      platform: "facebook",
+    });
+    expect(started.ok).toBe(false);
+    if (!started.ok) expect(started.code).toBe("META_REDIRECT_ORIGIN_MISMATCH");
   });
 
   it("builds authorize URL with least-privilege scopes and no secrets", () => {

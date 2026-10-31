@@ -14,6 +14,7 @@ import {
   exchangeMetaAuthorizationCode,
   exchangeMetaLongLivedToken,
   expiresAtFromSeconds,
+  assertMetaRedirectMatchesAppUrl,
   metaAppCredentials,
   revokeMetaUserPermissions,
   type MetaDiscoveredAssets,
@@ -122,6 +123,15 @@ export async function startMetaOauthAuthorization(input: {
       code: "META_ENV_MISSING",
       message: "Meta application credentials are not configured.",
       missingEnv: missing.length ? missing : metaConnectMissingEnv(),
+    };
+  }
+  const originCheck = assertMetaRedirectMatchesAppUrl();
+  if (!originCheck.ok) {
+    return {
+      ok: false,
+      code: originCheck.code,
+      message: originCheck.message,
+      missingEnv: [],
     };
   }
   const persistence = assertMetaLivePersistenceReady();

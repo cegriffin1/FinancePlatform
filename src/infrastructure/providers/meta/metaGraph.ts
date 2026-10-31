@@ -33,6 +33,11 @@ export const META_FUTURE_SCOPES = {
   leadRetrieval: ["leads_retrieval"],
   advancedAnalytics: ["instagram_manage_insights", "pages_read_user_content"],
   businessManager: ["business_management"],
+  /**
+   * Only if staging proves Page roles granted solely via Business Manager
+   * cannot read instagram_business_account with the initial scopes.
+   */
+  businessManagerPageRoleFallback: ["ads_read", "ads_management"],
 } as const;
 
 /** Allowed hosts for Meta OAuth dialog redirects (open-redirect guard). */
@@ -143,6 +148,45 @@ export function metaAppCredentials(): {
   const redirectCheck = assertMetaRedirectUri(redirectUri);
   if (!redirectCheck.ok) return null;
   return { appId, appSecret, redirectUri };
+}
+
+/**
+ * When NEXT_PUBLIC_APP_URL is set, META_REDIRECT_URI must share its origin.
+ * Prevents cross-environment callback confusion (staging creds on prod host, etc.).
+ */
+export function assertMetaRedirectMatchesAppUrl():
+  | { ok: true }
+  | { ok: false; code: string; message: string } {
+  const redirectUri = process.env.META_REDIRECT_URI?.trim();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!redirectUri || !appUrl) {
+    return {
+      ok: false,
+      code: "META_REDIRECT_ORIGIN_UNCONFIGURED",
+      message: "META_REDIRECT_URI and NEXT_PUBLIC_APP_URL must both be configured.",
+    };
+  }
+  let redirect: URL;
+  let app: URL;
+  try {
+    redirect = new URL(redirectUri);
+    app = new URL(appUrl);
+  } catch {
+    return {
+      ok: false,
+      code: "META_REDIRECT_ORIGIN_INVALID",
+      message: "Meta redirect URI or app URL is not a valid absolute URL.",
+    };
+  }
+  if (redirect.origin !== app.origin) {
+    return {
+      ok: false,
+      code: "META_REDIRECT_ORIGIN_MISMATCH",
+      message:
+        "META_REDIRECT_URI origin must match NEXT_PUBLIC_APP_URL for this environment.",
+    };
+  }
+  return { ok: true };
 }
 
 export function buildMetaAuthorizeUrl(input: {
