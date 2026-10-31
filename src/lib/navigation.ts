@@ -55,6 +55,11 @@ export const APP_NAV = [
     label: "QC Admin",
     permission: null,
   },
+  {
+    href: "/app/privacy-requests",
+    label: "Privacy Requests",
+    permission: "privacy.requests.view",
+  },
   { href: "/app/settings", label: "Settings", permission: "organization.view" },
   {
     href: "/app/settings/integrations",

@@ -26,9 +26,15 @@ describe("Highwater consent v2.1", () => {
       "optional",
     );
     expect(HIGHWATER_CONSENT_PRIVACY_NOTE.toLowerCase()).toContain(
-      "not currently configured",
+      "/privacy/request",
+    );
+    expect(HIGHWATER_CONSENT_PRIVACY_NOTE.toLowerCase()).toContain(
+      "not configured",
     );
     expect(HIGHWATER_CONSENT_PRIVACY_NOTE).not.toContain("privacy@highwaterctl.com");
+    expect(HIGHWATER_CONSENT_PRIVACY_NOTE.toLowerCase()).not.toContain(
+      "within 30 days",
+    );
   });
 
   it("serializes durable evidence with each choice and presented language", () => {

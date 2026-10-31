@@ -861,7 +861,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
               </p>
               <h3 className="mt-2 text-xl font-bold text-[var(--altus-text)]">
                 {appointmentRequested
-                  ? "Appointment request received"
+                  ? "Preferred time request received"
                   : "Your educational summary is ready"}
               </h3>
               {appointmentRequested ? (
@@ -1012,7 +1012,31 @@ function ContactForm({
           <span>{HIGHWATER_CONSENT_MATCHING_SHARE_TEXT}</span>
         </label>
         <p className="text-xs leading-relaxed text-[var(--altus-text-secondary)]">
-          {HIGHWATER_CONSENT_PRIVACY_NOTE}
+          {HIGHWATER_CONSENT_PRIVACY_NOTE}{" "}
+          <a
+            href="/privacy/request"
+            className="font-semibold text-[var(--altus-blue)] underline"
+          >
+            Open privacy request form
+          </a>
+          {" · "}
+          <a
+            href="/privacy-policy"
+            className="font-semibold text-[var(--altus-blue)] underline"
+          >
+            Privacy Policy
+          </a>
+          {" · "}
+          <a
+            href="/terms"
+            className="font-semibold text-[var(--altus-blue)] underline"
+          >
+            Terms
+          </a>
+        </p>
+        <p className="text-[10px] uppercase tracking-wide text-[var(--altus-text-secondary)]">
+          Optional boxes stay unchecked unless you select them. Education vs advice
+          distinction is required before viewing your summary.
         </p>
       </fieldset>
 

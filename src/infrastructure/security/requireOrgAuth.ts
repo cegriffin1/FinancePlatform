@@ -62,6 +62,8 @@ export async function requireOrgAuth(options?: {
           "leads.view_team",
           "integrations.view",
           "integrations.manage",
+          "privacy.requests.view",
+          "privacy.requests.manage",
         ] as PermissionKey[],
       },
     };

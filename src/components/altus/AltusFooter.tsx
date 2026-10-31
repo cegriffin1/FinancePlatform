@@ -65,13 +65,15 @@ export function AltusFooter() {
         <AltusContainer className="flex flex-col gap-3 py-4 text-[12px] text-white/60 md:flex-row md:items-center md:justify-between">
           <p>© ALTUS</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2">
-            {["Privacy Policy", "Terms of Use", "Accessibility", "Security"].map(
-              (item) => (
-                <Link key={item} href="/" className="hover:text-white">
-                  {item}
-                </Link>
-              ),
-            )}
+            <Link href="/privacy-policy" className="hover:text-white">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-white">
+              Terms of Use
+            </Link>
+            <Link href="/privacy/request" className="hover:text-white">
+              Privacy Request
+            </Link>
           </div>
         </AltusContainer>
       </div>

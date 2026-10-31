@@ -142,7 +142,7 @@ export function AppointmentPreferenceForm({
           disabled={submitting}
           className="min-h-12 rounded-md bg-[var(--altus-blue)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-60"
         >
-          {submitting ? "Submitting…" : "Submit appointment request"}
+          {submitting ? "Submitting…" : "Submit preferred time request"}
         </button>
         <button
           type="button"

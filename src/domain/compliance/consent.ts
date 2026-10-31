@@ -30,11 +30,11 @@ export const HIGHWATER_CONSENT_MATCHING_SHARE_TEXT =
   "Optional: I consent to Highwater Capital sharing my assessment responses and contact details with eligible participating financial professionals for advisor matching. I understand participating professionals may pay for platform participation or lead access, and that eligibility and suitability take precedence over paid participation. No advisor is assigned until eligibility is reviewed. This is not an offer of insurance or securities.";
 
 /**
- * Interim privacy language — privacy@highwaterctl.com is NOT verified as an
- * operational mailbox (no MX for highwaterctl.com at hardening time).
+ * Interim privacy language — no unverified mailbox is advertised.
+ * In-product path: /privacy/request
  */
 export const HIGHWATER_CONSENT_PRIVACY_NOTE =
-  "Privacy: You may request access, correction, deletion, or withdrawal of consent for future contact by using the privacy request instructions published on the Highwater Capital website when available. A dedicated privacy email inbox is not currently configured. Withdrawal does not affect processing already completed based on prior consent.";
+  "Privacy: You may request access, correction, deletion, or withdrawal of consent for future contact using the Highwater privacy request form (/privacy/request). A dedicated privacy email inbox is not configured. Submitting a request does not automatically delete records and does not promise a specific response timeframe. Withdrawal does not affect processing already completed based on prior consent.";
 
 export type HighwaterConsentChoices = {
   educationAcknowledged: boolean;
