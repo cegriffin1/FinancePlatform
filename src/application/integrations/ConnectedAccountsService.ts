@@ -7,11 +7,18 @@ import {
 } from "@/domain/social/connectedPlatforms";
 import { getProviderMode } from "@/infrastructure/security/credentialVault";
 import {
+  LIVE_SOCIAL_OAUTH_ENABLED,
   missingOauthEnv,
   oauthConfigured,
 } from "@/application/integrations/SocialOAuthService";
 import { listDurableConnections } from "@/application/integrations/IntegrationConnectionRepository";
 import type { ProviderCredentialRecord } from "@/domain/types/social-integrations";
+import {
+  resolveStudioLifecycle,
+  studioLifecycleLabel,
+  type StudioLifecycleState,
+} from "@/lib/beta/fourPlatformCapabilityMatrix";
+import { isFounderLiveAdApprovalGranted } from "@/lib/beta/twoUserBetaReadiness";
 
 export type ConnectedAccountCard = {
   platform: ConnectedPlatform;
@@ -19,6 +26,11 @@ export type ConnectedAccountCard = {
   subtitle: string;
   oauthProvider: SocialOauthProvider;
   status: string;
+  /** Honest operator-facing status — never labels simulation as live. */
+  displayStatus: string;
+  lifecycle: StudioLifecycleState;
+  lifecycleLabel: string;
+  isLiveConnection: boolean;
   accountName: string | null;
   authorizedAssets: string[];
   permissions: string[];
@@ -36,6 +48,8 @@ export type ConnectedAccountCard = {
   canConnect: boolean;
   canDisconnect: boolean;
   canReconnect: boolean;
+  /** Connect CTA label — clarifies simulation vs official OAuth. */
+  connectLabel: string;
 };
 
 function connectionForProvider(
@@ -69,6 +83,27 @@ export async function listConnectedAccountCards(
       Boolean(conn) &&
       (conn!.status === "CONNECTED" || conn!.status === "connected");
     const missing = missingOauthEnv(provider);
+    const connectionMode = (conn?.mode ?? mode ?? "SIMULATION").toUpperCase();
+    const isLiveConnection = connected && connectionMode === "LIVE";
+    const lifecycle = resolveStudioLifecycle({
+      hasConnection: connected,
+      connectionMode,
+      advertisingCapability: def.advertising,
+      liveOauthEnabled: LIVE_SOCIAL_OAUTH_ENABLED && provider === "meta",
+      founderPublishApproved: isFounderLiveAdApprovalGranted(),
+    });
+
+    let displayStatus = "Connection required";
+    if (connected && !isLiveConnection) displayStatus = "Simulation connected";
+    else if (isLiveConnection) displayStatus = "Live connected";
+    else if (missing.length && LIVE_SOCIAL_OAUTH_ENABLED && provider === "meta") {
+      displayStatus = "Credentials required";
+    }
+
+    const connectLabel =
+      LIVE_SOCIAL_OAUTH_ENABLED && provider === "meta" && missing.length === 0
+        ? "Connect with Meta"
+        : "Connect (simulation)";
 
     return {
       platform,
@@ -76,6 +111,10 @@ export async function listConnectedAccountCards(
       subtitle: def.subtitle,
       oauthProvider: provider,
       status: connected ? "CONNECTED" : "NOT_CONNECTED",
+      displayStatus,
+      lifecycle,
+      lifecycleLabel: studioLifecycleLabel(lifecycle),
+      isLiveConnection,
       accountName: conn?.display_account_name ?? null,
       authorizedAssets: conn?.authorized_assets ?? [],
       permissions: conn?.permissions_summary ?? [],
@@ -93,6 +132,7 @@ export async function listConnectedAccountCards(
       canConnect: !connected,
       canDisconnect: Boolean(connected && conn?.id),
       canReconnect: Boolean(connected && conn?.id),
+      connectLabel,
     };
   });
 }

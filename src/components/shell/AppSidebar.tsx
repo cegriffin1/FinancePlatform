@@ -1,20 +1,37 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { APP_NAV } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
 
-export function AppSidebar({ orgName }: { orgName?: string }) {
+export function AppSidebar({
+  orgName,
+  mobileOpen = false,
+  onNavigate,
+}: {
+  orgName?: string;
+  mobileOpen?: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-elevated)]/90 px-4 py-6 backdrop-blur">
+    <aside
+      id="primary-nav"
+      className={cn(
+        "flex w-64 shrink-0 flex-col border-r border-[var(--line)] bg-[var(--bg-elevated)]/95 px-4 py-6 backdrop-blur",
+        "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:shadow-xl max-md:transition-transform max-md:duration-200",
+        mobileOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full",
+        "md:static md:translate-x-0",
+      )}
+    >
       <div className="mb-8 px-2">
         <p className="text-xs uppercase tracking-[0.18em] text-[var(--ink-muted)]">
           ALTUS
         </p>
-        <h1 className="mt-2 font-semibold text-xl leading-none tracking-tight">
+        <h1 className="mt-2 text-xl font-semibold leading-none tracking-tight">
           {orgName ?? "Your organization"}
         </h1>
       </div>
@@ -28,8 +45,9 @@ export function AppSidebar({ orgName }: { orgName?: string }) {
             <Link
               key={item.href}
               href={item.href}
+              onClick={onNavigate}
               className={cn(
-                "rounded-xl px-3 py-2 text-sm transition",
+                "rounded-xl px-3 py-2.5 text-sm transition",
                 active
                   ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]"
                   : "text-[var(--ink-muted)] hover:bg-black/3 hover:text-[var(--ink)]",
@@ -45,4 +63,30 @@ export function AppSidebar({ orgName }: { orgName?: string }) {
       </p>
     </aside>
   );
+}
+
+/** Mobile menu control + overlay for AppShell. */
+export function useMobileNav() {
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return {
+    open,
+    setOpen,
+    toggle: () => setOpen((v) => !v),
+    close: () => setOpen(false),
+  };
 }

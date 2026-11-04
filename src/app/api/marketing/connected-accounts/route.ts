@@ -19,6 +19,9 @@ import {
   isDurableIntegrationConnectionsEnabled,
 } from "@/application/integrations/IntegrationConnectionRepository";
 import { isDurableOauthStateStoreEnabled } from "@/application/integrations/oauthStateStore";
+import { getFourPlatformCapabilityMatrix } from "@/lib/beta/fourPlatformCapabilityMatrix";
+import { listProviderAdapterReadiness } from "@/infrastructure/providers/channels/providerAdapters";
+import { isFounderLiveAdApprovalGranted } from "@/lib/beta/twoUserBetaReadiness";
 
 /** Local sim fallback only — production requires a real membership org id. */
 const SIM_FALLBACK_ORG = "20000000-0000-4000-8000-000000000003";
@@ -47,11 +50,18 @@ export async function GET() {
     durableOauthState: isDurableOauthStateStoreEnabled(),
     platforms: await listConnectedAccountCards(orgId),
     foundation: listMarketingFoundationModules(),
+    capabilityMatrix: getFourPlatformCapabilityMatrix({
+      liveSocialOauthEnabled: LIVE_SOCIAL_OAUTH_ENABLED,
+    }),
+    providerAdapters: listProviderAdapterReadiness({
+      liveSocialOauthEnabled: LIVE_SOCIAL_OAUTH_ENABLED,
+    }),
     safety: {
       simulation_only: !LIVE_SOCIAL_OAUTH_ENABLED,
       live_social_oauth_enabled: LIVE_SOCIAL_OAUTH_ENABLED,
       highwater_public_launch: process.env.HIGHWATER_PUBLIC_LAUNCH ?? null,
       allow_live_ad_publish: process.env.ALLOW_LIVE_AD_PUBLISH === "true",
+      founder_live_ad_approval: isFounderLiveAdApprovalGranted(),
       publishes_disabled: true,
       note: LIVE_SOCIAL_OAUTH_ENABLED
         ? "Live Meta OAuth is enabled for Connected Accounts. Tokens stay encrypted server-side. Publishing and ad spend remain separately gated."

@@ -74,6 +74,57 @@ describe("metrics normalization", () => {
 });
 
 describe("publishing idempotency + permissions", () => {
+  it("refuses LIVE publish without FOUNDER_LIVE_AD_APPROVAL", async () => {
+    process.env.PROVIDER_MODE = "LIVE";
+    process.env.ALLOW_LIVE_AD_PUBLISH = "true";
+    delete process.env.FOUNDER_LIVE_AD_APPROVAL;
+
+    const service = new CampaignPublishingService();
+    const campaign = createSimCampaign({
+      owner_type: "SUBSCRIBER_CAMPAIGN",
+      owner_id: ORG,
+      organization_id: ORG,
+      organization_slug: "demo-org",
+      name: "Live Gate Test",
+      description: "",
+      goal: "generate_leads",
+      strategy: "Tax Strategy",
+      audience: {},
+      territories: ["FL"],
+      channels: ["meta"],
+      destination: "interactive_assessment",
+      budget_cents: 50000,
+      template_id: null,
+      branding: { organization_name: "Demo" },
+      qualification_template_key: "business-growth-assessment-v1",
+      distribution_config: {},
+    });
+
+    const refused = await service.publish({
+      organizationId: ORG,
+      campaign: { ...campaign, organization_id: ORG },
+      channelConfigs: [
+        {
+          provider: "meta",
+          config: {
+            placements: ["facebook"],
+            objective: "OUTCOME_LEADS",
+            daily_budget_cents: 5000,
+            cta: "LEARN_MORE",
+          },
+        },
+      ],
+      approvedBy: "founder",
+      confirmationAccepted: true,
+      permissions: ["campaigns.publish", "campaigns.approve"],
+    });
+    expect(refused.status).toBe("publish_failed");
+    expect(refused.errors[0]?.message).toMatch(/FOUNDER_LIVE_AD_APPROVAL/i);
+
+    process.env.PROVIDER_MODE = "SIMULATION";
+    process.env.ALLOW_LIVE_AD_PUBLISH = "false";
+  });
+
   it("requires confirmation and publish permissions", async () => {
     const service = new CampaignPublishingService();
     const campaign = createSimCampaign({

@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  FORGOT_PASSWORD_GENERIC_MESSAGE,
+  RESET_PASSWORD_PATH,
+  SET_PASSWORD_PATH,
+  buildPasswordRecoveryRedirectTo,
   isPasswordSetupType,
   passwordMeetsPolicy,
   resolveAuthCallbackNext,
+  resolveResetPasswordGate,
   shouldForcePasswordSetup,
 } from "./password-setup";
 
@@ -15,30 +20,68 @@ describe("password-setup helpers", () => {
     expect(isPasswordSetupType(null)).toBe(false);
   });
 
-  it("routes invite/recovery callbacks to set-password", () => {
-    expect(resolveAuthCallbackNext("invite", "/app")).toBe("/auth/set-password");
-    expect(resolveAuthCallbackNext("recovery", "/app")).toBe(
-      "/auth/set-password",
+  it("routes recovery to /reset-password and invite to set-password", () => {
+    expect(resolveAuthCallbackNext("invite", "/app")).toBe(SET_PASSWORD_PATH);
+    expect(resolveAuthCallbackNext("recovery", "/app")).toBe(RESET_PASSWORD_PATH);
+    expect(resolveAuthCallbackNext(null, RESET_PASSWORD_PATH)).toBe(
+      RESET_PASSWORD_PATH,
     );
-    expect(resolveAuthCallbackNext(null, "/auth/set-password")).toBe(
-      "/auth/set-password",
+    expect(resolveAuthCallbackNext(null, SET_PASSWORD_PATH)).toBe(
+      SET_PASSWORD_PATH,
     );
   });
 
   it("rejects open redirects in next param", () => {
     expect(resolveAuthCallbackNext(null, "https://evil.example")).toBe("/app");
     expect(resolveAuthCallbackNext(null, "//evil.example")).toBe("/app");
+    expect(resolveAuthCallbackNext(null, "/auth/callback")).toBe("/app");
     expect(resolveAuthCallbackNext(null, "/app/leads")).toBe("/app/leads");
   });
 
   it("flags password setup when type or next requires it", () => {
     expect(shouldForcePasswordSetup("invite")).toBe(true);
-    expect(shouldForcePasswordSetup(null, "/auth/set-password")).toBe(true);
+    expect(shouldForcePasswordSetup("recovery")).toBe(true);
+    expect(shouldForcePasswordSetup(null, SET_PASSWORD_PATH)).toBe(true);
+    expect(shouldForcePasswordSetup(null, RESET_PASSWORD_PATH)).toBe(true);
     expect(shouldForcePasswordSetup(null, "/app")).toBe(false);
   });
 
-  it("enforces password policy bounds", () => {
+  it("enforces password policy (length + letter + number)", () => {
     expect(passwordMeetsPolicy("short").ok).toBe(false);
-    expect(passwordMeetsPolicy("longenough").ok).toBe(true);
+    expect(passwordMeetsPolicy("longenough").ok).toBe(false);
+    expect(passwordMeetsPolicy("LongEnough1").ok).toBe(true);
+    expect(passwordMeetsPolicy("1234567890").ok).toBe(false);
+    expect(passwordMeetsPolicy("a".repeat(73)).ok).toBe(false);
+  });
+
+  it("builds recovery redirect from trusted app URL only", () => {
+    const redirect = buildPasswordRecoveryRedirectTo(
+      "https://staging.example.com/",
+    );
+    expect(redirect).toBe(
+      `https://staging.example.com/auth/callback?next=${encodeURIComponent(RESET_PASSWORD_PATH)}`,
+    );
+    expect(redirect).not.toContain("evil");
+  });
+
+  it("protects unauthenticated reset-password access", () => {
+    expect(
+      resolveResetPasswordGate({ hasUser: false, setupPending: false }),
+    ).toBe("/forgot-password");
+    expect(
+      resolveResetPasswordGate({ hasUser: false, setupPending: true }),
+    ).toBe(`/login?next=${encodeURIComponent(RESET_PASSWORD_PATH)}`);
+    expect(
+      resolveResetPasswordGate({ hasUser: true, setupPending: true }),
+    ).toBeNull();
+  });
+
+  it("uses non-enumerating recovery confirmation copy", () => {
+    expect(FORGOT_PASSWORD_GENERIC_MESSAGE.toLowerCase()).toContain(
+      "if that email is associated",
+    );
+    expect(FORGOT_PASSWORD_GENERIC_MESSAGE.toLowerCase()).not.toContain(
+      "not found",
+    );
   });
 });

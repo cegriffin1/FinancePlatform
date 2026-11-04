@@ -29,10 +29,13 @@ export default async function AuthErrorPage({
         </h1>
         <p className="mt-3 text-sm text-[var(--ink-muted)]">{message}</p>
         <p className="mt-6 text-sm">
+          <Link className="underline" href="/forgot-password">
+            Request a new password reset link
+          </Link>
+          {" · "}
           <Link className="underline" href="/login">
             Return to sign in
-          </Link>{" "}
-          and request a new password setup email.
+          </Link>
         </p>
       </Card>
     </div>

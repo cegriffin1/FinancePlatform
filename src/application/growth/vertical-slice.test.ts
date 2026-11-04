@@ -4,6 +4,7 @@ import { createSimCampaign, launchSimCampaign } from "@/application/growth/campa
 import { processPublicLeadSubmission, generateTestLead } from "@/application/growth/leadPipeline";
 import { applyScoringRules } from "@/application/growth/scoringRules";
 import { PRIORITY_TO_STRATEGY } from "@/application/growth/assessmentTemplate";
+import { RetirementCrmService } from "@/application/crm/RetirementCrmService";
 
 beforeEach(() => {
   resetSimStore();
@@ -126,6 +127,95 @@ describe("platform vs subscriber ownership", () => {
       "20000000-0000-4000-8000-000000000003",
     );
     expect(getSimStore().notifications.some((n) => n.lead_id === lead.id)).toBe(
+      true,
+    );
+  });
+});
+
+describe("campaign → landing → lead → call outcome → pipeline", () => {
+  it("records click-to-call attempt, follow-up, and pipeline without claiming ACS", async () => {
+    const campaign = createSimCampaign({
+      owner_type: "SUBSCRIBER_CAMPAIGN",
+      owner_id: "20000000-0000-4000-8000-000000000003",
+      organization_id: "20000000-0000-4000-8000-000000000003",
+      organization_slug: "demo-org",
+      name: "Controlled Landing Beta",
+      description: "Landing-only publish path",
+      goal: "generate_leads",
+      strategy: "Retirement",
+      audience: {},
+      territories: ["FL"],
+      channels: ["email"],
+      destination: "interactive_assessment",
+      budget_cents: 0,
+      template_id: null,
+      branding: { organization_name: "Demo Organization" },
+      qualification_template_key: "retirement-opportunity-v1",
+      distribution_config: { method: "campaign_owner" },
+    });
+    const launched = launchSimCampaign(campaign.id);
+    expect(["active", "active_simulation", "published"]).toContain(
+      launched.status,
+    );
+
+    const { lead } = await processPublicLeadSubmission({
+      organizationSlug: "demo-org",
+      campaignSlug: launched.slug,
+      answers: {
+        decision_timeline: "Within 30 days",
+        repositionable_assets: "$500k–$1M",
+      },
+      contact: {
+        firstName: "Synth",
+        lastName: "Tester",
+        businessName: "N/A",
+        email: "synth.tester@example.com",
+        phone: "5550100999",
+        state: "FL",
+        preferredContact: "Phone",
+        consent: true,
+      },
+      appointmentRequested: false,
+      attribution: {
+        utm_source: "controlled_test",
+        source_channel: "direct",
+        landing_page: `/c/demo-org/${launched.slug}`,
+      },
+    });
+
+    expect(lead.attribution.campaign_id).toBe(campaign.id);
+    expect(
+      lead.assigned_organization_id ?? lead.organization_id,
+    ).toBe("20000000-0000-4000-8000-000000000003");
+
+    const crm = new RetirementCrmService();
+    const attempt = crm.recordContactAttempt(
+      lead,
+      "call",
+      "Attempted",
+      "agent",
+      "attempted",
+    );
+    const confirmed = crm.recordContactAttempt(
+      lead,
+      "call",
+      "Answered",
+      "agent",
+      "confirmed",
+    );
+    crm.createFollowUp(lead, {
+      type: "Callback",
+      title: `Follow-up ${lead.first_name}`,
+      dueAt: new Date(Date.now() + 3600_000).toISOString(),
+      createdBy: "agent",
+    });
+    crm.setStage(lead, "OPPORTUNITY", "Agent confirmed after click-to-call");
+
+    expect(attempt.confirmation).toBe("attempted");
+    expect(confirmed.confirmation).toBe("confirmed");
+    expect(lead.contact_attempts?.length).toBeGreaterThanOrEqual(2);
+    expect(lead.pipeline_stage).toBe("OPPORTUNITY");
+    expect((lead.follow_ups ?? []).some((f) => f.type === "Callback")).toBe(
       true,
     );
   });

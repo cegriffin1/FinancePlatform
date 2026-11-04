@@ -6,6 +6,7 @@ import {
 import { getChannelProvider } from "@/infrastructure/providers/channels/mockChannelProviders";
 import { enqueueJob } from "@/infrastructure/jobs/jobQueue";
 import { getProviderMode } from "@/infrastructure/security/credentialVault";
+import { isFounderLiveAdApprovalGranted } from "@/lib/beta/twoUserBetaReadiness";
 import type { GrowthCampaign } from "@/domain/types/campaign-engine";
 import type {
   ChannelProviderConfig,
@@ -85,18 +86,33 @@ export class CampaignPublishingService {
       };
     }
 
-    // Guard: automated tests / non-LIVE never hit real APIs
-    if (getProviderMode() === "LIVE" && process.env.ALLOW_LIVE_AD_PUBLISH !== "true") {
-      return {
-        status: "publish_failed",
-        runs: [],
-        errors: [
-          humanError(
-            "meta",
-            "LIVE publishing is disabled until ALLOW_LIVE_AD_PUBLISH=true is set.",
-          ),
-        ],
-      };
+    // Guard: LIVE env alone is insufficient — founder approval is mandatory.
+    // Even when gates open, adapters remain mock until Marketing API is verified.
+    if (getProviderMode() === "LIVE") {
+      if (process.env.ALLOW_LIVE_AD_PUBLISH !== "true") {
+        return {
+          status: "publish_failed",
+          runs: [],
+          errors: [
+            humanError(
+              "meta",
+              "LIVE publishing is disabled until ALLOW_LIVE_AD_PUBLISH=true is set.",
+            ),
+          ],
+        };
+      }
+      if (!isFounderLiveAdApprovalGranted()) {
+        return {
+          status: "publish_failed",
+          runs: [],
+          errors: [
+            humanError(
+              "meta",
+              "LIVE publishing requires explicit FOUNDER_LIVE_AD_APPROVAL=true after ad account, budget, creative, and spend authorization.",
+            ),
+          ],
+        };
+      }
     }
 
     const store = getIntegrationStore();

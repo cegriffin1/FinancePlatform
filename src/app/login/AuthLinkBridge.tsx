@@ -3,11 +3,15 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/infrastructure/supabase/client";
+import {
+  RESET_PASSWORD_PATH,
+  SET_PASSWORD_PATH,
+} from "@/lib/auth/password-setup";
 
 /**
  * Handles invite/recovery links that landed on /login (legacy redirectTo).
  * - PKCE `?code=` → /auth/callback
- * - Hash tokens (`#access_token` / type=invite|recovery) → establish session → set-password
+ * - Hash tokens (`#access_token` / type=invite|recovery) → session → password UI
  * Never logs URL secrets.
  */
 export function AuthLinkBridge({ configured }: { configured: boolean }) {
@@ -23,13 +27,19 @@ export function AuthLinkBridge({ configured }: { configured: boolean }) {
     const typeQ = url.searchParams.get("type");
 
     if (code || (tokenHash && typeQ)) {
-      setStatus("Verifying your invitation…");
+      const isRecovery = (typeQ || "").toLowerCase() === "recovery";
+      setStatus(
+        isRecovery ? "Verifying your reset link…" : "Verifying your invitation…",
+      );
       const dest = new URL("/auth/callback", window.location.origin);
       url.searchParams.forEach((value, key) => {
         dest.searchParams.set(key, value);
       });
       if (!dest.searchParams.get("next")) {
-        dest.searchParams.set("next", "/auth/set-password");
+        dest.searchParams.set(
+          "next",
+          isRecovery ? RESET_PASSWORD_PATH : SET_PASSWORD_PATH,
+        );
       }
       window.location.replace(dest.toString());
       return;
@@ -45,7 +55,10 @@ export function AuthLinkBridge({ configured }: { configured: boolean }) {
 
     let cancelled = false;
     (async () => {
-      setStatus("Completing invitation…");
+      const isRecovery = (type || "").toLowerCase() === "recovery";
+      setStatus(
+        isRecovery ? "Completing password reset…" : "Completing invitation…",
+      );
       try {
         const supabase = createSupabaseBrowserClient();
         // createBrowserClient detects session from URL hash when present
@@ -60,7 +73,7 @@ export function AuthLinkBridge({ configured }: { configured: boolean }) {
         window.history.replaceState({}, "", "/login");
 
         await fetch("/auth/password-setup/arm", { method: "POST" });
-        router.replace("/auth/set-password");
+        router.replace(isRecovery ? RESET_PASSWORD_PATH : SET_PASSWORD_PATH);
       } catch {
         if (!cancelled) setStatus(null);
       }

@@ -9,6 +9,8 @@ import {
   safeCampaignAnalytics,
 } from "@/application/growth/workspaceView";
 import { countActiveCampaigns } from "@/application/growth/durableWorkspace";
+import { TwoUserBetaOnboarding } from "@/components/beta/TwoUserBetaOnboarding";
+import { FloatingCapabilityBanner } from "@/components/beta/FloatingCapabilityBanner";
 import { cn } from "@/lib/cn";
 
 type HomePayload = {
@@ -25,6 +27,12 @@ type HomePayload = {
     buckets: Record<string, SimLead[]>;
     priority_opportunities: SimLead[];
   };
+  activity?: {
+    leads: number;
+    call_attempts: number;
+    open_follow_ups: number;
+    notes: number;
+  };
 };
 
 function money(cents: number) {
@@ -37,6 +45,9 @@ function money(cents: number) {
 
 export default function AgentHomePage() {
   const [data, setData] = useState<HomePayload["home"] | null>(null);
+  const [activity, setActivity] = useState<HomePayload["activity"] | null>(
+    null,
+  );
   const [campaigns, setCampaigns] = useState<SimCampaign[]>([]);
   const [leads, setLeads] = useState<SimLead[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,11 +59,13 @@ export default function AgentHomePage() {
     ])
       .then(([crm, state]) => {
         setData(crm?.home ?? null);
+        setActivity(crm?.activity ?? state?.activity ?? null);
         setCampaigns(state?.campaigns ?? []);
         setLeads(state?.leads ?? []);
       })
       .catch(() => {
         setData(null);
+        setActivity(null);
         setCampaigns([]);
         setLeads([]);
       })
@@ -114,7 +127,7 @@ export default function AgentHomePage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 pb-24">
       <div className="rounded-[16px] border border-[var(--altus-border)] bg-[linear-gradient(135deg,#003d75,#0074C8_55%,#4ea3e0)] px-5 py-6 text-white shadow-[var(--altus-shadow)] sm:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -122,7 +135,8 @@ export default function AgentHomePage() {
               {data.greeting}
             </h1>
             <p className="mt-2 max-w-xl text-sm text-white/85">
-              Here&apos;s what&apos;s happening across your campaigns.
+              Invitation-only beta workspace — campaign drafts and pipeline are
+              ready; live Meta ads stay off until founder approval.
             </p>
           </div>
           <Link
@@ -134,15 +148,27 @@ export default function AgentHomePage() {
         </div>
       </div>
 
+      <TwoUserBetaOnboarding
+        // Keep in sync with LIVE_SOCIAL_OAUTH_ENABLED in SocialOAuthService (hard-gated false).
+        liveSocialOauthEnabled={false}
+        allowLiveAdPublish={false}
+        founderLiveAdApproval={false}
+        providerMode="SIMULATION"
+      />
+
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {[
           ["Active campaigns", activeCampaigns, "/app/campaigns"],
           ["Hot leads", data.metrics.hot_leads, "/app/leads?temperature=HOT"],
-          ["Appointments", data.metrics.appointments_today, "/app/calendar"],
           [
-            "Qualified opportunities",
-            data.metrics.new_opportunities,
-            "/app/pipeline",
+            "Call attempts",
+            activity?.call_attempts ?? 0,
+            "/app/leads",
+          ],
+          [
+            "Open follow-ups",
+            activity?.open_follow_ups ?? data.metrics.follow_ups,
+            "/app/tasks",
           ],
         ].map(([label, value, href]) => (
           <Link
@@ -371,6 +397,11 @@ export default function AgentHomePage() {
           )}
         </div>
       </section>
+
+      <FloatingCapabilityBanner
+        title="Two-user beta"
+        body="Live Meta OAuth and ad spend are blocked. Use Connected Accounts for simulation links and Campaign Studio for draft-only launches."
+      />
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { createSupabaseServerClient } from "@/infrastructure/supabase/server";
 import { hasSupabaseConfig } from "@/lib/env";
 import {
   PASSWORD_SETUP_COOKIE,
+  RESET_PASSWORD_PATH,
+  SET_PASSWORD_PATH,
   resolveAuthCallbackNext,
   shouldForcePasswordSetup,
 } from "@/lib/auth/password-setup";
@@ -52,7 +54,11 @@ export async function GET(request: NextRequest) {
     const nextPath = resolveAuthCallbackNext(typeParam, nextParam);
     const response = NextResponse.redirect(new URL(nextPath, request.url));
 
-    if (shouldForcePasswordSetup(typeParam, nextParam) || nextPath === "/auth/set-password") {
+    if (
+      shouldForcePasswordSetup(typeParam, nextParam) ||
+      nextPath === SET_PASSWORD_PATH ||
+      nextPath === RESET_PASSWORD_PATH
+    ) {
       response.cookies.set(PASSWORD_SETUP_COOKIE, "1", {
         httpOnly: true,
         sameSite: "lax",

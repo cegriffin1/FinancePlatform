@@ -11,15 +11,8 @@ export function LoginForm({ configured }: { configured: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resetLoading, setResetLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
-
-  function passwordSetupRedirectTo(): string {
-    const origin = window.location.origin;
-    return `${origin}/auth/callback?next=${encodeURIComponent("/auth/set-password")}`;
-  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -29,7 +22,6 @@ export function LoginForm({ configured }: { configured: boolean }) {
     }
     setLoading(true);
     setError(null);
-    setInfo(null);
     try {
       const supabase = createSupabaseBrowserClient();
       const { error: signError } = await supabase.auth.signInWithPassword({
@@ -38,7 +30,7 @@ export function LoginForm({ configured }: { configured: boolean }) {
       });
       if (signError) {
         setError(
-          "Invalid email or password. If you were invited and never set a password, use “Email me a password setup link” below.",
+          "Invalid email or password. If you forgot your password, use “Forgot password?” below.",
         );
         setLoading(false);
         return;
@@ -48,38 +40,6 @@ export function LoginForm({ configured }: { configured: boolean }) {
     } catch {
       setError("Unable to sign in. Please try again.");
       setLoading(false);
-    }
-  }
-
-  async function onPasswordSetupEmail() {
-    if (!configured) return;
-    const trimmed = email.trim();
-    if (!trimmed) {
-      setError("Enter your email address first, then request a password setup link.");
-      return;
-    }
-    setResetLoading(true);
-    setError(null);
-    setInfo(null);
-    try {
-      const supabase = createSupabaseBrowserClient();
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        trimmed,
-        { redirectTo: passwordSetupRedirectTo() },
-      );
-      if (resetError) {
-        setError(
-          "Unable to send the password setup email. Confirm the address and try again in a minute.",
-        );
-      } else {
-        setInfo(
-          "If that email has an ALTUS account, a password setup link is on the way. Check inbox and spam.",
-        );
-      }
-    } catch {
-      setError("Unable to send the password setup email. Please try again.");
-    } finally {
-      setResetLoading(false);
     }
   }
 
@@ -108,9 +68,20 @@ export function LoginForm({ configured }: { configured: boolean }) {
             className="min-h-12 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2.5 text-sm font-normal"
           />
         </label>
-        <label className="block space-y-1 text-sm font-semibold">
-          Password
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="login-password" className="text-sm font-semibold">
+              Password
+            </label>
+            <Link
+              href="/forgot-password"
+              className="text-sm font-semibold text-[var(--ink-muted)] underline hover:text-[var(--ink)]"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <input
+            id="login-password"
             required
             type="password"
             autoComplete="current-password"
@@ -118,15 +89,10 @@ export function LoginForm({ configured }: { configured: boolean }) {
             onChange={(e) => setPassword(e.target.value)}
             className="min-h-12 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2.5 text-sm font-normal"
           />
-        </label>
+        </div>
         {error ? (
           <p className="text-sm text-red-700" role="alert">
             {error}
-          </p>
-        ) : null}
-        {info ? (
-          <p className="text-sm text-[var(--ink-muted)]" role="status">
-            {info}
           </p>
         ) : null}
         <Button type="submit" disabled={loading || !configured} className="w-full">
@@ -134,14 +100,6 @@ export function LoginForm({ configured }: { configured: boolean }) {
         </Button>
       </form>
       <div className="flex flex-wrap gap-3">
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={!configured || resetLoading}
-          onClick={() => void onPasswordSetupEmail()}
-        >
-          {resetLoading ? "Sending…" : "Email me a password setup link"}
-        </Button>
         <Button
           type="button"
           variant="ghost"

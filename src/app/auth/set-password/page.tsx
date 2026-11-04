@@ -24,8 +24,8 @@ export default function SetPasswordPage() {
         </div>
         <p className="mt-6 text-sm text-[var(--ink-muted)]">
           Link expired?{" "}
-          <Link className="underline" href="/login">
-            Request a new password setup email
+          <Link className="underline" href="/forgot-password">
+            Request a new password reset link
           </Link>
           .
         </p>
