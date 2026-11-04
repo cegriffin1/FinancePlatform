@@ -40,3 +40,8 @@ yarn-error.log*
 # misc
 .turbo/
 *.log
+
+# Local security / launch secrets (do not commit)
+.altus-rotation-state.json
+.altus-production.env
+.altus-funnel-results.json
