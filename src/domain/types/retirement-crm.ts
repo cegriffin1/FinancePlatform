@@ -81,6 +81,11 @@ export type CrmContactAttempt = {
   lead_id: UUID;
   channel: "call" | "email" | "sms";
   result: string | null;
+  /**
+   * Phase 1: tel: click = attempted; agent-saved outcome = confirmed.
+   * Never treat attempted as a completed call.
+   */
+  confirmation?: "attempted" | "confirmed";
   created_by: string | null;
   created_at: string;
 };

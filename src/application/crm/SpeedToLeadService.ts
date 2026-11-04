@@ -5,9 +5,17 @@
 
 import type { SimLead } from "@/application/growth/simulationStore";
 import { getSimStore } from "@/application/growth/simulationStore";
-import { toOperationalTemperature } from "@/domain/types/lead-lifecycle";
-import { getLifecycleConfig } from "@/application/lifecycle/LeadLifecycleService";
+import {
+  DEFAULT_LIFECYCLE_CONFIG,
+  toOperationalTemperature,
+} from "@/domain/types/lead-lifecycle";
 import { createId } from "@/lib/safeId";
+
+/** Client-safe lifecycle config read — avoid importing LeadLifecycleService (Node crypto). */
+function getLifecycleConfig() {
+  const store = getSimStore();
+  return store.lifecycle_config ?? DEFAULT_LIFECYCLE_CONFIG;
+}
 
 export const SLA_STATES = [
   "ON_TRACK",

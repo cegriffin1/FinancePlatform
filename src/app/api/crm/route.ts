@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSimStore } from "@/application/growth/simulationStore";
-import {
-  RetirementCrmService,
-} from "@/application/crm/RetirementCrmService";
+import { RetirementCrmService } from "@/application/crm/RetirementCrmService";
+import { DurableCrmService } from "@/application/crm/DurableCrmService";
 import { PIPELINE_STAGES } from "@/domain/types/lead-intelligence";
 import {
   AGENT_CRM_OUTCOMES,
   CRM_FOLLOW_UP_TYPES,
 } from "@/domain/types/retirement-crm";
-import { requireOrgAuth, assertSameOrganization } from "@/infrastructure/security/requireOrgAuth";
+import {
+  requireOrgAuth,
+  assertSameOrganization,
+} from "@/infrastructure/security/requireOrgAuth";
 import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { isSupabaseDataMode } from "@/lib/dataMode";
 import { logAltusError } from "@/lib/observability";
@@ -23,7 +25,6 @@ export async function GET() {
   const orgId = auth.ctx.organizationId;
   const crm = new RetirementCrmService();
 
-  // Durable org-scoped CRM home when in supabase / production mode
   if (isSupabaseDataMode() && orgId) {
     try {
       const supabase = createSupabaseServiceClient();
@@ -38,12 +39,38 @@ export async function GET() {
       const leads = (rows ?? []).map((row) =>
         mapDurableLead(row),
       ) as unknown as SimLead[];
+      const [
+        { count: callAttemptCount },
+        { count: followUpOpenCount },
+        { count: noteCount },
+      ] = await Promise.all([
+        supabase
+          .from("crm_contact_attempts")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .eq("channel", "call"),
+        supabase
+          .from("crm_follow_ups")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .eq("status", "open"),
+        supabase
+          .from("crm_notes")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", orgId),
+      ]);
       const home = crm.buildAgentHome(leads, "Advisor");
       const followUps = crm.groupFollowUps(leads);
       return NextResponse.json({
         home,
         followUps,
         leads,
+        activity: {
+          leads: leads.length,
+          call_attempts: callAttemptCount ?? 0,
+          open_follow_ups: followUpOpenCount ?? 0,
+          notes: noteCount ?? 0,
+        },
         ownership_config: getSimStore().ownership_config,
         pipeline_stages: PIPELINE_STAGES,
         dataMode: "supabase",
@@ -88,12 +115,165 @@ export async function POST(request: Request) {
   const body = await request.json();
   const action = body.action as string;
   const crm = new RetirementCrmService();
-  const lead = store.leads.find((l) => l.id === body.lead_id);
-  if (!lead && action !== "update_ownership_config") {
+  const orgId = auth.ctx.organizationId;
+
+  if (action === "update_ownership_config") {
+    const parsed = z
+      .object({ ownership_period_days: z.number().int().positive() })
+      .parse(body);
+    store.ownership_config = {
+      ownership_period_days: parsed.ownership_period_days,
+    };
+    return NextResponse.json({
+      ok: true,
+      ownership_config: store.ownership_config,
+    });
+  }
+
+  const leadId = z.string().uuid().parse(body.lead_id);
+
+  // Durable path — never fall back to simulation for supabase-mode misses.
+  if (isSupabaseDataMode()) {
+    if (!orgId) {
+      return NextResponse.json(
+        { error: "Organization required", code: "AUTHORIZATION_ERROR" },
+        { status: 403 },
+      );
+    }
+
+    try {
+      const durable = new DurableCrmService(createSupabaseServiceClient());
+      const lead = await durable.getLeadForOrganization(leadId, orgId);
+      if (!lead) {
+        // Distinguish missing vs cross-tenant: probe without leaking existence across orgs.
+        return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+      }
+      if (
+        !assertSameOrganization(
+          auth.ctx,
+          lead.organization_id ?? lead.assigned_organization_id,
+        )
+      ) {
+        return NextResponse.json(
+          { error: "Forbidden", code: "AUTHORIZATION_ERROR" },
+          { status: 403 },
+        );
+      }
+
+      const actor = auth.ctx.userId ?? auth.ctx.profileId ?? null;
+
+      if (action === "set_stage") {
+        const parsed = z
+          .object({ stage: z.enum(PIPELINE_STAGES) })
+          .parse(body);
+        const updated = await durable.setStage(lead, parsed.stage);
+        return NextResponse.json({
+          ok: true,
+          lead: updated,
+          dataMode: "supabase",
+        });
+      }
+
+      if (action === "add_note") {
+        const parsed = z.object({ body: z.string().min(1) }).parse(body);
+        const updated = await durable.addNote(lead, parsed.body, actor);
+        return NextResponse.json({
+          ok: true,
+          lead: updated,
+          dataMode: "supabase",
+        });
+      }
+
+      if (action === "create_follow_up") {
+        const parsed = z
+          .object({
+            type: z.enum(CRM_FOLLOW_UP_TYPES),
+            title: z.string().min(1),
+            body: z.string().nullable().optional(),
+            due_at: z.string().nullable().optional(),
+          })
+          .parse(body);
+        const updated = await durable.createFollowUp(lead, {
+          type: parsed.type,
+          title: parsed.title,
+          body: parsed.body,
+          dueAt: parsed.due_at,
+          createdBy: actor,
+        });
+        return NextResponse.json({
+          ok: true,
+          lead: updated,
+          dataMode: "supabase",
+        });
+      }
+
+      if (action === "complete_follow_up") {
+        const parsed = z.object({ follow_up_id: z.string().uuid() }).parse(body);
+        const updated = await durable.completeFollowUp(
+          lead,
+          parsed.follow_up_id,
+        );
+        return NextResponse.json({
+          ok: true,
+          lead: updated,
+          dataMode: "supabase",
+        });
+      }
+
+      if (action === "contact_attempt") {
+        const parsed = z
+          .object({
+            channel: z.enum(["call", "email", "sms"]),
+            result: z.string().nullable().optional(),
+            confirmation: z.enum(["attempted", "confirmed"]).optional(),
+          })
+          .parse(body);
+        const updated = await durable.recordContactAttempt(lead, {
+          channel: parsed.channel,
+          result: parsed.result,
+          confirmation: parsed.confirmation,
+          createdBy: actor,
+        });
+        return NextResponse.json({
+          ok: true,
+          lead: updated,
+          dataMode: "supabase",
+        });
+      }
+
+      if (action === "manual_assign" || action === "outcome" || action === "sync_crm") {
+        return NextResponse.json(
+          {
+            error:
+              "Action not available for durable leads in this beta slice",
+            code: "NOT_IMPLEMENTED",
+          },
+          { status: 501 },
+        );
+      }
+
+      return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+    } catch (e) {
+      logAltusError("DATABASE_ERROR", "Durable CRM mutation failed", {
+        reason: e instanceof Error ? e.message : "unknown",
+        action,
+      });
+      return NextResponse.json(
+        {
+          error: e instanceof Error ? e.message : "Failed",
+          code: "DATABASE_ERROR",
+        },
+        { status: 400 },
+      );
+    }
+  }
+
+  // Simulation-only path
+  const lead = store.leads.find((l) => l.id === leadId);
+  if (!lead) {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
   }
   if (
-    lead &&
     auth.ctx.organizationId &&
     !assertSameOrganization(
       auth.ctx,
@@ -108,16 +288,6 @@ export async function POST(request: Request) {
   }
 
   try {
-    if (action === "update_ownership_config") {
-      const parsed = z
-        .object({ ownership_period_days: z.number().int().positive() })
-        .parse(body);
-      store.ownership_config = {
-        ownership_period_days: parsed.ownership_period_days,
-      };
-      return NextResponse.json({ ok: true, ownership_config: store.ownership_config });
-    }
-
     if (action === "manual_assign") {
       const parsed = z
         .object({
@@ -126,44 +296,49 @@ export async function POST(request: Request) {
           reason: z.string().optional(),
         })
         .parse(body);
-      const orgId =
+      const assignOrgId =
         parsed.organization_id ??
-        lead!.assigned_organization_id ??
-        lead!.organization_id ??
+        lead.assigned_organization_id ??
+        lead.organization_id ??
         store.organizations[0]!.id;
       const { LeadOwnershipService } = await import(
         "@/application/crm/RetirementCrmService"
       );
-      new LeadOwnershipService().assign(lead!, {
-        organizationId: orgId,
+      new LeadOwnershipService().assign(lead, {
+        organizationId: assignOrgId,
         ownerLabel: parsed.owner_label,
         source: "manual_assign",
       });
-      lead!.assignment_reason =
+      lead.assignment_reason =
         parsed.reason ?? "Manual assignment by admin";
-      lead!.routing_attention = null;
-      lead!.distribution_status = "assigned";
-      lead!.status = "qualified";
-      lead!.assigned_agent_label = parsed.owner_label;
+      lead.routing_attention = null;
+      lead.distribution_status = "assigned";
+      lead.status = "qualified";
+      lead.assigned_agent_label = parsed.owner_label;
       const { SpeedToLeadService } = await import(
         "@/application/crm/SpeedToLeadService"
       );
-      new SpeedToLeadService().markAssigned(lead!);
-      return NextResponse.json({ ok: true, lead });
+      new SpeedToLeadService().markAssigned(lead);
+      return NextResponse.json({ ok: true, lead, dataMode: "simulation" });
     }
 
     if (action === "set_stage") {
       const parsed = z
         .object({ stage: z.enum(PIPELINE_STAGES) })
         .parse(body);
-      crm.setStage(lead!, parsed.stage);
-      return NextResponse.json({ ok: true, lead });
+      crm.setStage(lead, parsed.stage);
+      return NextResponse.json({ ok: true, lead, dataMode: "simulation" });
     }
 
     if (action === "add_note") {
       const parsed = z.object({ body: z.string().min(1) }).parse(body);
-      const note = crm.addNote(lead!, parsed.body, body.created_by ?? "agent");
-      return NextResponse.json({ ok: true, lead, note });
+      const note = crm.addNote(lead, parsed.body, body.created_by ?? "agent");
+      return NextResponse.json({
+        ok: true,
+        lead,
+        note,
+        dataMode: "simulation",
+      });
     }
 
     if (action === "create_follow_up") {
@@ -175,20 +350,25 @@ export async function POST(request: Request) {
           due_at: z.string().nullable().optional(),
         })
         .parse(body);
-      const item = crm.createFollowUp(lead!, {
+      const item = crm.createFollowUp(lead, {
         type: parsed.type,
         title: parsed.title,
         body: parsed.body,
         dueAt: parsed.due_at,
         createdBy: body.created_by ?? "agent",
       });
-      return NextResponse.json({ ok: true, lead, follow_up: item });
+      return NextResponse.json({
+        ok: true,
+        lead,
+        follow_up: item,
+        dataMode: "simulation",
+      });
     }
 
     if (action === "complete_follow_up") {
       const parsed = z.object({ follow_up_id: z.string() }).parse(body);
-      crm.completeFollowUp(lead!, parsed.follow_up_id);
-      return NextResponse.json({ ok: true, lead });
+      crm.completeFollowUp(lead, parsed.follow_up_id);
+      return NextResponse.json({ ok: true, lead, dataMode: "simulation" });
     }
 
     if (action === "contact_attempt") {
@@ -196,15 +376,17 @@ export async function POST(request: Request) {
         .object({
           channel: z.enum(["call", "email", "sms"]),
           result: z.string().nullable().optional(),
+          confirmation: z.enum(["attempted", "confirmed"]).optional(),
         })
         .parse(body);
       crm.recordContactAttempt(
-        lead!,
+        lead,
         parsed.channel,
         parsed.result,
         body.created_by ?? "agent",
+        parsed.confirmation,
       );
-      return NextResponse.json({ ok: true, lead });
+      return NextResponse.json({ ok: true, lead, dataMode: "simulation" });
     }
 
     if (action === "outcome") {
@@ -214,16 +396,16 @@ export async function POST(request: Request) {
           reason: z.string().nullable().optional(),
         })
         .parse(body);
-      crm.recordOutcome(lead!, parsed.outcome, parsed.reason);
-      return NextResponse.json({ ok: true, lead });
+      crm.recordOutcome(lead, parsed.outcome, parsed.reason);
+      return NextResponse.json({ ok: true, lead, dataMode: "simulation" });
     }
 
     if (action === "sync_crm") {
       const { AltusCRMProvider } = await import(
         "@/infrastructure/providers/AltusCRMProvider"
       );
-      await new AltusCRMProvider().syncSimLead(lead!);
-      return NextResponse.json({ ok: true });
+      await new AltusCRMProvider().syncSimLead(lead);
+      return NextResponse.json({ ok: true, dataMode: "simulation" });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });

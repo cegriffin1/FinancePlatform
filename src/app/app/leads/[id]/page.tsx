@@ -12,18 +12,19 @@ import {
   NextBestActionService,
   SpeedToLeadService,
 } from "@/application/crm/SpeedToLeadService";
+import { CallOutcomePanel } from "@/components/crm/CallOutcomePanel";
+import { CallLeadAction } from "@/components/crm/CallLeadAction";
+import {
+  classifyCallActivity,
+  normalizePhoneForTel,
+  PHASE1_CALL_ATTEMPTED,
+  PHASE1_CALL_OUTCOMES,
+} from "@/domain/crm/phase1Calling";
 
 const FOLLOW_UP_RESULTS = [
-  "Call Attempt",
+  ...PHASE1_CALL_OUTCOMES,
   "Text",
   "Email",
-  "Left Voicemail",
-  "Connected",
-  "No Answer",
-  "Wrong Number",
-  "Not Interested",
-  "Call Back Later",
-  "Appointment Scheduled",
 ] as const;
 
 export default function LeadDetailPage({
@@ -39,50 +40,138 @@ export default function LeadDetailPage({
   const [callbackAt, setCallbackAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [followUpOpen, setFollowUpOpen] = useState(false);
+  const [callOutcomeOpen, setCallOutcomeOpen] = useState(false);
   const [followResult, setFollowResult] = useState<string>("Connected");
   const [followNote, setFollowNote] = useState("");
   const [assessmentOpen, setAssessmentOpen] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [leadId, setLeadId] = useState<string | null>(null);
 
-  async function load() {
-    const { id } = await params;
-    const res = await fetch("/api/leads/" + id);
-    if (!res.ok) return;
-    const detail = await res.json();
-    setLead(detail.lead);
-    setEvents(detail.events ?? []);
-    setCampaignName(detail.campaignName ?? "");
-    setOrgName(detail.organizationName ?? "");
+  async function load(id: string) {
+    setLoadError(null);
+    try {
+      const res = await fetch("/api/leads/" + id, { cache: "no-store" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setLead(null);
+        setLoadError(
+          typeof body.error === "string"
+            ? body.error
+            : `Unable to load lead (${res.status})`,
+        );
+        return;
+      }
+      const detail = await res.json();
+      const next = (detail.lead ?? null) as SimLead | null;
+      if (!next?.id) {
+        setLead(null);
+        setLoadError("Lead payload missing");
+        return;
+      }
+      // Normalize sparse durable rows so render never crashes.
+      setLead({
+        ...next,
+        state: next.state || String((next as { territory?: string }).territory || ""),
+        assessment_answers:
+          next.assessment_answers && typeof next.assessment_answers === "object"
+            ? next.assessment_answers
+            : {},
+        attribution: next.attribution,
+        contact_attempts: Array.isArray(next.contact_attempts)
+          ? next.contact_attempts
+          : [],
+        crm_notes: Array.isArray(next.crm_notes) ? next.crm_notes : [],
+        follow_ups: Array.isArray(next.follow_ups) ? next.follow_ups : [],
+        pipeline_stage: next.pipeline_stage ?? "NEW",
+      });
+      setEvents(Array.isArray(detail.events) ? detail.events : []);
+      setCampaignName(detail.campaignName ?? "");
+      setOrgName(detail.organizationName ?? "");
+    } catch (err) {
+      setLead(null);
+      setLoadError(
+        err instanceof Error ? err.message : "Unable to load lead",
+      );
+    }
   }
 
   useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    void (async () => {
+      try {
+        const resolved = await params;
+        const id = resolved?.id;
+        if (!id || cancelled) return;
+        setLeadId(id);
+        await load(id);
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : "Unable to resolve lead id",
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [params]);
 
   useEffect(() => {
-    if (lead && !lead.sla?.first_viewed_at) {
-      void fetch(`/api/leads/${lead.id}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "viewed" }),
-      }).then(() => load());
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lead?.id]);
+    if (!leadId || !lead?.id) return;
+    if (lead.sla?.first_viewed_at) return;
+    void fetch(`/api/leads/${lead.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "viewed" }),
+    }).then(async (res) => {
+      if (!res.ok) return;
+      // Avoid reload loops on durable leads — GET already stamps first_viewed_at.
+      setLead((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          sla: {
+            lead_created_at: prev.sla?.lead_created_at ?? prev.created_at,
+            ...(prev.sla ?? {}),
+            first_viewed_at:
+              prev.sla?.first_viewed_at ?? new Date().toISOString(),
+          },
+        } as SimLead;
+      });
+    });
+  }, [leadId, lead?.id, lead?.sla?.first_viewed_at]);
 
   async function crm(action: string, extra: Record<string, unknown> = {}) {
     if (!lead) return;
     setBusy(true);
     try {
-      await fetch("/api/crm", {
+      const res = await fetch("/api/crm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, lead_id: lead.id, ...extra }),
       });
-      await load();
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setLoadError(
+          typeof body.error === "string"
+            ? body.error
+            : `CRM action failed (${res.status})`,
+        );
+        return;
+      }
+      await load(lead.id);
     } finally {
       setBusy(false);
     }
+  }
+
+  if (loadError && !lead) {
+    return (
+      <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+        {loadError}
+      </p>
+    );
   }
 
   if (!lead) {
@@ -91,17 +180,35 @@ export default function LeadDetailPage({
 
   const q = lead.qualification;
   const intel = lead.intelligence;
-  const brief = buildPreCallBrief(lead);
-  const nba = new NextBestActionService().recommend(lead);
-  const speedLabel = new SpeedToLeadService().formatCountdown(lead);
+  const safeLead = {
+    ...lead,
+    state: lead.state || "",
+    assessment_answers: lead.assessment_answers ?? {},
+  };
+  let brief = "";
+  let nba = {
+    action: "CALL_NOW",
+    headline: "Call this lead",
+    reasons: [] as string[],
+  };
+  let speedLabel = "—";
+  try {
+    brief = buildPreCallBrief(safeLead);
+    nba = new NextBestActionService().recommend(lead);
+    speedLabel = new SpeedToLeadService().formatCountdown(lead);
+  } catch {
+    brief = buildPreCallBrief(safeLead);
+  }
   const temp =
     lead.operational_temperature ??
-    q?.temperature.temperature ??
-    lead.temperature_key;
+    q?.temperature?.temperature ??
+    lead.temperature_key ??
+    "—";
   const score =
-    q?.opportunity.opportunity_score ??
+    q?.opportunity?.opportunity_score ??
     lead.aging?.original_score ??
-    lead.score;
+    lead.score ??
+    "—";
 
   return (
     <div className="space-y-5 pb-24 sm:pb-6">
@@ -114,12 +221,12 @@ export default function LeadDetailPage({
             <Badge>{temp}</Badge>
             <Badge>{score} Opportunity Score</Badge>
             <Badge>
-              {q?.asset.repositionable_asset_band ??
-                lead.assessment_answers.repositionable_assets ??
+              {q?.asset?.repositionable_asset_band ??
+                lead.assessment_answers?.repositionable_assets ??
                 "Assets —"}
             </Badge>
             <Badge>
-              {lead.assessment_answers.decision_timeline ?? "Timeline —"}
+              {lead.assessment_answers?.decision_timeline ?? "Timeline —"}
             </Badge>
             {lead.recycled ? <Badge>RECYCLED LEAD</Badge> : null}
           </div>
@@ -135,24 +242,53 @@ export default function LeadDetailPage({
         </div>
       </div>
 
-      {/* Mobile sticky quick actions */}
+      <CallLeadAction
+        phone={lead.phone}
+        disabled={busy}
+        onDialAttempt={() => {
+          void crm("contact_attempt", {
+            channel: "call",
+            result: PHASE1_CALL_ATTEMPTED,
+            confirmation: "attempted",
+          });
+        }}
+        onRecordOutcome={() => setCallOutcomeOpen(true)}
+      />
+
+      {/* Secondary quick actions */}
       <div className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto border-b border-[var(--altus-border)] bg-[var(--altus-bg,#f6f8fb)] px-4 py-2 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
+        {normalizePhoneForTel(lead.phone).telHref ? (
+          <Action
+            disabled={busy}
+            href={normalizePhoneForTel(lead.phone).telHref!}
+            onClick={() => {
+              void crm("contact_attempt", {
+                channel: "call",
+                result: PHASE1_CALL_ATTEMPTED,
+                confirmation: "attempted",
+              });
+              setCallOutcomeOpen(true);
+            }}
+            label="Call Lead"
+          />
+        ) : (
+          <button
+            type="button"
+            disabled
+            className="shrink-0 rounded-md border border-[var(--altus-border)] bg-white px-3 py-2 text-xs font-semibold opacity-50"
+          >
+            Call unavailable
+          </button>
+        )}
         <Action
           disabled={busy}
-          href={`tel:${lead.phone}`}
+          href={`sms:${normalizePhoneForTel(lead.phone).e164ish || lead.phone}`}
           onClick={() =>
             void crm("contact_attempt", {
-              channel: "call",
-              result: "Call Attempt",
+              channel: "sms",
+              result: "Text",
+              confirmation: "attempted",
             })
-          }
-          label="Call"
-        />
-        <Action
-          disabled={busy}
-          href={`sms:${lead.phone}`}
-          onClick={() =>
-            void crm("contact_attempt", { channel: "sms", result: "Text" })
           }
           label="Text"
         />
@@ -160,7 +296,11 @@ export default function LeadDetailPage({
           disabled={busy}
           href={`mailto:${lead.email}`}
           onClick={() =>
-            void crm("contact_attempt", { channel: "email", result: "Email" })
+            void crm("contact_attempt", {
+              channel: "email",
+              result: "Email",
+              confirmation: "attempted",
+            })
           }
           label="Email"
         />
@@ -185,8 +325,8 @@ export default function LeadDetailPage({
         </button>
       </div>
       <p className="text-[11px] text-[var(--altus-text-secondary)]">
-        Call / Text / Email open your device apps. ALTUS records the attempt —
-        messages are not auto-sent without a connected provider.
+        Text / Email open your device apps as attempts only. Call outcomes must
+        be confirmed after you dial.
       </p>
 
       <section className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4 shadow-[var(--altus-shadow)]">
@@ -221,6 +361,37 @@ export default function LeadDetailPage({
           </p>
         </section>
       ) : null}
+
+      <CallOutcomePanel
+        open={callOutcomeOpen}
+        busy={busy}
+        phone={lead.phone}
+        onClose={() => setCallOutcomeOpen(false)}
+        onSave={async ({ result, note, callbackAt, pipelineStage }) => {
+          await crm("contact_attempt", {
+            channel: "call",
+            result,
+            confirmation: "confirmed",
+          });
+          if (note) await crm("add_note", { body: note });
+          if (callbackAt || result === "Follow-Up Required") {
+            await crm("create_follow_up", {
+              type: "Callback",
+              title: `Follow-up ${lead.first_name}`,
+              due_at: callbackAt
+                ? new Date(callbackAt).toISOString()
+                : new Date(Date.now() + 3600_000).toISOString(),
+              body: note || null,
+            });
+          }
+          if (pipelineStage) {
+            await crm("set_stage", {
+              stage: pipelineStage as PipelineStage,
+            });
+          }
+          setCallOutcomeOpen(false);
+        }}
+      />
 
       {followUpOpen ? (
         <div
@@ -336,12 +507,22 @@ export default function LeadDetailPage({
               meaningful prospect interaction does.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <a
-                href={`tel:${lead.phone}`}
-                className="rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950"
-              >
-                Contact Lead
-              </a>
+              {normalizePhoneForTel(lead.phone).telHref ? (
+                <a
+                  href={normalizePhoneForTel(lead.phone).telHref!}
+                  className="rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950"
+                  onClick={() => {
+                    void crm("contact_attempt", {
+                      channel: "call",
+                      result: PHASE1_CALL_ATTEMPTED,
+                      confirmation: "attempted",
+                    });
+                    setCallOutcomeOpen(true);
+                  }}
+                >
+                  Call Lead
+                </a>
+              ) : null}
               <button
                 type="button"
                 className="rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950"
@@ -466,53 +647,122 @@ export default function LeadDetailPage({
         ) : null}
       </section>
 
-      <section className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4">
+      <section className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4 shadow-[var(--altus-shadow)]">
         <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--altus-text-secondary)]">
-          Acquisition
+          Lead context · call workspace
         </p>
-        <div className="mt-2 space-y-2 text-sm">
-          <div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+          <Row
+            label="Contact"
+            value={`${lead.first_name} ${lead.last_name} · ${normalizePhoneForTel(lead.phone).display}`}
+          />
+          <Row label="Email" value={lead.email || "—"} />
+          <Row label="Pipeline" value={lead.pipeline_stage ?? "NEW"} />
+          <Row
+            label="Source"
+            value={
+              lead.ownership?.source ??
+              lead.attribution?.source ??
+              lead.attribution?.utm_source ??
+              "—"
+            }
+          />
+          <div className="sm:col-span-2">
             Campaign:{" "}
-            <Link
-              href={`/app/campaigns/${lead.campaign_id}`}
-              className="font-semibold text-[var(--altus-blue)]"
-            >
-              {campaignName || lead.campaign_id.slice(0, 8)}
-            </Link>
+            {lead.campaign_id ? (
+              <Link
+                href={`/app/campaigns/${lead.campaign_id}`}
+                className="font-semibold text-[var(--altus-blue)]"
+              >
+                {campaignName || lead.campaign_id.slice(0, 8)}
+              </Link>
+            ) : (
+              <span className="font-semibold">{campaignName || "—"}</span>
+            )}
           </div>
-          <div>
-            Channel:{" "}
-            <span className="font-semibold">
-              {lead.attribution.ad_provider ?? lead.attribution.source ?? "—"}
-            </span>
-          </div>
-          <div>
-            Creative:{" "}
-            <span className="font-semibold">
-              {lead.attribution.creative_id ??
-                lead.attribution.utm_content ??
-                "—"}
-            </span>
-          </div>
-          <div>First touch: {lead.attribution.captured_at ?? lead.created_at}</div>
-          <div>Assessment completed: {lead.scored_at ?? lead.created_at}</div>
+          <Row
+            label="Channel"
+            value={
+              lead.attribution?.ad_provider ?? lead.attribution?.source ?? "—"
+            }
+          />
+          <Row
+            label="Creative"
+            value={
+              lead.attribution?.creative_id ??
+              lead.attribution?.utm_content ??
+              "—"
+            }
+          />
+          <Row
+            label="First touch"
+            value={lead.attribution?.captured_at ?? lead.created_at}
+          />
+          <Row label="Organization" value={orgName || "—"} />
           {lead.assignment_reason ? (
-            <div>Assigned because: {lead.assignment_reason}</div>
+            <Row label="Assigned because" value={lead.assignment_reason} />
           ) : null}
+        </div>
+        <div className="mt-4 border-t border-[var(--altus-border)] pt-3">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--altus-text-secondary)]">
+            Call history
+          </p>
+          {(lead.contact_attempts ?? []).filter((c) => c.channel === "call")
+            .length === 0 ? (
+            <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+              No call attempts yet
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {(lead.contact_attempts ?? [])
+                .filter((c) => c.channel === "call")
+                .slice()
+                .reverse()
+                .map((c) => {
+                  const classified = classifyCallActivity(c.result);
+                  const confirmation =
+                    c.confirmation ?? classified.confirmation;
+                  return (
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center justify-between gap-2 text-sm"
+                    >
+                      <span className="font-semibold">
+                        {classified.label}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          confirmation === "confirmed"
+                            ? "bg-emerald-50 text-emerald-900"
+                            : "bg-amber-50 text-amber-900"
+                        }`}
+                      >
+                        {confirmation === "confirmed"
+                          ? "Confirmed"
+                          : "Attempted"}
+                      </span>
+                      <span className="w-full text-[10px] text-[var(--altus-text-secondary)]">
+                        {new Date(c.created_at).toLocaleString()}
+                      </span>
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
         </div>
       </section>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card title="Opportunity">
-          <Row label="Score" value={`${q?.opportunity.opportunity_score ?? lead.score}`} />
+          <Row label="Score" value={`${q?.opportunity?.opportunity_score ?? lead.score}`} />
           <Row label="Grade" value={q?.lead_grade ?? intel?.quality_grade ?? "—"} />
           <Row label="Temperature" value={`${temp}`} />
-          <Row label="Asset tier" value={q?.asset.commercial_tier ?? "—"} />
-          <Row label="Assets" value={q?.asset.repositionable_asset_band ?? "—"} />
+          <Row label="Asset tier" value={q?.asset?.commercial_tier ?? "—"} />
+          <Row label="Assets" value={q?.asset?.repositionable_asset_band ?? "—"} />
           <Row
             label="Asset status"
             value={
-              q?.asset.verification_status === "SETTER_CONFIRMED"
+              q?.asset?.verification_status === "SETTER_CONFIRMED"
                 ? "Setter Confirmed"
                 : "Self Reported"
             }
@@ -553,7 +803,7 @@ export default function LeadDetailPage({
                 : "—"
             }
           />
-          <Row label="Source" value={lead.ownership?.source ?? lead.attribution.source ?? "—"} />
+          <Row label="Source" value={lead.ownership?.source ?? lead.attribution?.source ?? "—"} />
           {lead.aging ? (
             <>
               <Row
@@ -589,7 +839,7 @@ export default function LeadDetailPage({
                     days: 7,
                     reason: "Agent-requested eligible extension",
                   }),
-                }).then(() => load())
+                }).then(() => void load(lead.id))
               }
             >
               Request 7-day extension
@@ -600,10 +850,10 @@ export default function LeadDetailPage({
           <Row label="Campaign" value={campaignName || "—"} />
           <Row
             label="Source"
-            value={lead.attribution.ad_provider ?? lead.attribution.source ?? "—"}
+            value={lead.attribution?.ad_provider ?? lead.attribution?.source ?? "—"}
           />
-          <Row label="UTM" value={lead.attribution.utm_source ?? "—"} />
-          <Row label="External" value={lead.attribution.external_campaign_id ?? "—"} />
+          <Row label="UTM" value={lead.attribution?.utm_source ?? "—"} />
+          <Row label="External" value={lead.attribution?.external_campaign_id ?? "—"} />
         </Card>
         <Card title="Status">
           <label className="block text-xs text-[var(--altus-text-secondary)]">
@@ -722,7 +972,7 @@ export default function LeadDetailPage({
             </div>
           ))}
         </div>
-        {q ? (
+        {q?.completeness ? (
           <p className="mt-3 text-xs text-[var(--altus-text-secondary)]">
             Profile {q.completeness.answered_core_questions}/
             {q.completeness.applicable_questions} applicable (
@@ -768,14 +1018,34 @@ export default function LeadDetailPage({
           {(lead.contact_attempts ?? []).length === 0 ? (
             <p className="text-sm text-[var(--altus-text-secondary)]">None</p>
           ) : (
-            (lead.contact_attempts ?? []).map((c) => (
-              <div key={c.id} className="border-b border-[var(--altus-border)] py-2 text-sm">
-                {c.channel}
-                <div className="text-[10px] text-[var(--altus-text-secondary)]">
-                  {new Date(c.created_at).toLocaleString()}
+            (lead.contact_attempts ?? []).map((c) => {
+              const classified =
+                c.channel === "call"
+                  ? classifyCallActivity(c.result)
+                  : {
+                      confirmation: c.confirmation ?? "attempted",
+                      label: c.result ?? c.channel,
+                    };
+              const confirmation = c.confirmation ?? classified.confirmation;
+              return (
+                <div
+                  key={c.id}
+                  className="border-b border-[var(--altus-border)] py-2 text-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold capitalize">
+                      {c.channel}: {classified.label}
+                    </span>
+                    <span className="text-[10px] font-bold uppercase text-[var(--altus-text-secondary)]">
+                      {confirmation}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-[var(--altus-text-secondary)]">
+                    {new Date(c.created_at).toLocaleString()}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </Card>
       </div>

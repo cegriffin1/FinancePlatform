@@ -19,6 +19,10 @@ import { AltusCRMProvider } from "@/infrastructure/providers/AltusCRMProvider";
 import { nextStageAfterOutcome } from "@/application/intelligence/lifecycle";
 import { SpeedToLeadService } from "@/application/crm/SpeedToLeadService";
 import { LeadEngagementService } from "@/application/lifecycle/LeadLifecycleService";
+import {
+  classifyCallActivity,
+  isMeaningfulPhase1CallOutcome,
+} from "@/domain/crm/phase1Calling";
 
 function nowIso() {
   return new Date().toISOString();
@@ -197,29 +201,57 @@ export class RetirementCrmService {
     channel: CrmContactAttempt["channel"],
     result?: string | null,
     createdBy?: string | null,
+    confirmation?: CrmContactAttempt["confirmation"],
   ): CrmContactAttempt {
+    const classified =
+      channel === "call"
+        ? classifyCallActivity(result)
+        : {
+            confirmation: (confirmation ?? "confirmed") as NonNullable<
+              CrmContactAttempt["confirmation"]
+            >,
+            label: result ?? channel,
+          };
+
     const attempt: CrmContactAttempt = {
       id: randomUUID(),
       lead_id: lead.id,
       channel,
       result: result ?? null,
+      confirmation: confirmation ?? classified.confirmation,
       created_by: createdBy ?? null,
       created_at: nowIso(),
     };
     lead.contact_attempts = [...(lead.contact_attempts ?? []), attempt];
-    if (!lead.pipeline_stage || lead.pipeline_stage === "NEW" || lead.pipeline_stage === "APPOINTMENT_SET" || lead.pipeline_stage === "VERIFIED") {
+
+    // Attempted dials still move NEW → CONTACTED, but never claim completion.
+    if (
+      !lead.pipeline_stage ||
+      lead.pipeline_stage === "NEW" ||
+      lead.pipeline_stage === "APPOINTMENT_SET" ||
+      lead.pipeline_stage === "VERIFIED"
+    ) {
       this.setStage(lead, "CONTACTED", `Contact via ${channel}`);
     }
     const speed = new SpeedToLeadService();
     speed.markContactAttempt(lead, attempt.created_at);
-    const meaningfulResults = [
-      "Connected",
-      "connected",
-      "Prospect Responded",
-      "Appointment Scheduled",
-      "Call Back Later",
-    ];
-    if (result && meaningfulResults.some((r) => result.includes(r))) {
+
+    const meaningful =
+      channel === "call"
+        ? attempt.confirmation === "confirmed" &&
+          isMeaningfulPhase1CallOutcome(result)
+        : Boolean(
+            result &&
+              [
+                "Connected",
+                "connected",
+                "Prospect Responded",
+                "Appointment Scheduled",
+                "Call Back Later",
+              ].some((r) => result.includes(r)),
+          );
+
+    if (meaningful) {
       speed.markMeaningfulContact(lead, attempt.created_at);
       new LeadEngagementService().record(
         lead,
@@ -228,12 +260,14 @@ export class RetirementCrmService {
           : channel === "sms"
             ? "prospect_replied_sms"
             : "prospect_replied_email",
-        { note: result },
+        { note: result ?? undefined },
       );
     }
     appendEvent(lead, "contact_attempted", {
       channel,
       result: result ?? null,
+      confirmation: attempt.confirmation,
+      completed_call: attempt.confirmation === "confirmed",
     });
     lead.updated_at = nowIso();
     return attempt;

@@ -7,7 +7,7 @@ import {
 } from "@/domain/types/lead-inventory";
 import type { SimLead } from "@/application/growth/simulationStore";
 import { getSimStore } from "@/application/growth/simulationStore";
-import { randomUUID } from "crypto";
+import { createId } from "@/lib/safeId";
 
 function nowIso() {
   return new Date().toISOString();
@@ -20,7 +20,7 @@ function daysBetween(fromIso: string, to = Date.now()) {
 function appendEvent(lead: SimLead, type: string, payload: Record<string, unknown> = {}) {
   const store = getSimStore();
   store.events.push({
-    id: randomUUID(),
+    id: createId(),
     organization_id:
       lead.assigned_organization_id ??
       lead.organization_id ??

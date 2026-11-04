@@ -11,6 +11,7 @@ import {
 import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { isSupabaseDataMode } from "@/lib/dataMode";
 import { logAltusError } from "@/lib/observability";
+import { DurableCrmService } from "@/application/crm/DurableCrmService";
 
 type Params = Promise<{ id: string }>;
 
@@ -26,18 +27,16 @@ export async function GET(
   if (isSupabaseDataMode() && auth.ctx.organizationId) {
     try {
       const supabase = createSupabaseServiceClient();
-      const { data: lead, error } = await supabase
-        .from("leads")
-        .select("*")
-        .eq("id", id)
-        .eq("organization_id", auth.ctx.organizationId)
-        .maybeSingle();
-      if (error) throw error;
+      const durable = new DurableCrmService(supabase);
+      const lead = await durable.getLeadForOrganization(
+        id,
+        auth.ctx.organizationId,
+      );
       if (!lead) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
 
-      const [{ data: campaign }, { data: org }, { data: score }, { data: temps }] =
+      const [{ data: campaign }, { data: org }, { data: score }, { data: temps }, { data: events }] =
         await Promise.all([
           lead.campaign_id
             ? supabase
@@ -66,15 +65,23 @@ export async function GET(
             .eq("organization_id", auth.ctx.organizationId)
             .order("created_at", { ascending: false })
             .limit(10),
+          supabase
+            .from("lead_events")
+            .select("*")
+            .eq("lead_id", id)
+            .eq("organization_id", auth.ctx.organizationId)
+            .order("occurred_at", { ascending: true })
+            .limit(100),
         ]);
 
       const mapped = {
         ...lead,
-        operational_temperature: lead.operational_temperature,
-        temperature_key: lead.temperature_key ?? lead.operational_temperature,
-        score: lead.opportunity_score ?? lead.score,
-        assessment_answers: lead.assessment_answers ?? {},
-        attribution: lead.attribution ?? {},
+        // Mark as viewed locally so the client does not loop on /viewed (sim-only).
+        sla: {
+          ...(lead.sla ?? {}),
+          first_viewed_at:
+            lead.sla?.first_viewed_at ?? new Date().toISOString(),
+        },
         qualification: score
           ? {
               opportunity: {
@@ -84,12 +91,12 @@ export async function GET(
                 score_version: score.scoring_version,
               },
             }
-          : undefined,
+          : lead.qualification,
       };
 
       return NextResponse.json({
         lead: mapped,
-        events: [],
+        events: events ?? [],
         campaignName: campaign?.name ?? null,
         organizationName: org?.name ?? null,
         temperatureHistory: temps ?? [],
@@ -147,12 +154,27 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  const body = await request.json();
+  const action = body.action as string;
+
+  // Durable leads: viewing is acknowledged without sim-store mutation.
+  if (isSupabaseDataMode() && auth.ctx.organizationId) {
+    if (action === "viewed") {
+      return NextResponse.json({ ok: true, dataMode: "supabase" });
+    }
+    return NextResponse.json(
+      {
+        error: "Use POST /api/crm for durable lead mutations",
+        code: "USE_CRM_ROUTE",
+      },
+      { status: 400 },
+    );
+  }
+
   const store = getSimStore();
   const lead = store.leads.find((l) => l.id === id);
   if (!lead) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const body = await request.json();
-  const action = body.action as string;
   const now = new Date().toISOString();
 
   if (action === "viewed") {

@@ -32,4 +32,13 @@ describe("Tenant isolation helpers", () => {
     expect(assertSameOrganization(ctx(null), "org-b")).toBe(false);
     expect(assertSameOrganization(ctx("org-a"), null)).toBe(false);
   });
+
+  it("keeps call activity scoped to the lead organization boundary", () => {
+    // CRM POST uses assertSameOrganization(lead.organization_id | assigned_organization_id).
+    // Cross-tenant call outcome writes must fail this check.
+    const callerOrg = "org-tester-a";
+    const peerLeadOrg = "org-tester-b";
+    expect(assertSameOrganization(ctx(callerOrg), peerLeadOrg)).toBe(false);
+    expect(assertSameOrganization(ctx(callerOrg), callerOrg)).toBe(true);
+  });
 });
