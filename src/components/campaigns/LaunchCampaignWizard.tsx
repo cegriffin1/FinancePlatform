@@ -55,10 +55,11 @@ const GOALS = [
   },
 ] as const;
 
+/** Live OAuth is off for private beta — never claim connected without provider proof. */
 const CHANNELS = [
-  { key: "facebook", label: "Facebook", provider: "meta", connected: true },
-  { key: "instagram", label: "Instagram", provider: "meta", connected: true },
-  { key: "linkedin", label: "LinkedIn", provider: "linkedin", connected: true },
+  { key: "facebook", label: "Facebook", provider: "meta", connected: false },
+  { key: "instagram", label: "Instagram", provider: "meta", connected: false },
+  { key: "linkedin", label: "LinkedIn", provider: "linkedin", connected: false },
   { key: "tiktok", label: "TikTok", provider: "tiktok", connected: false },
 ] as const;
 
@@ -139,7 +140,7 @@ type Props = {
 
 type LaunchChannelStatus = {
   channel: string;
-  status: "SIMULATION" | "FAILED" | "SKIPPED";
+  status: "SIMULATION" | "FAILED" | "SKIPPED" | "LANDING_ONLY";
   message?: string;
 };
 
@@ -155,6 +156,7 @@ export function LaunchCampaignWizard({
   const [channelStatuses, setChannelStatuses] = useState<LaunchChannelStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [campaignId, setCampaignId] = useState<string | null>(null);
+  const [publicPath, setPublicPath] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const hydrated = useRef(false);
@@ -266,38 +268,39 @@ export function LaunchCampaignWizard({
     destination: true,
     tracking: true,
     assessment: true,
-    channels: liveChannels.length > 0,
+    /** Paid channels are never live here; landing publish does not require them. */
+    channels: true,
   };
 
   const canLaunch =
     validation.creative &&
     validation.budget &&
-    validation.channels &&
+    validation.destination &&
     step === STEPS.length - 1;
 
-  async function launchSimulation() {
+  async function publishLandingPage() {
     if (launchLock.current || launching) return;
     launchLock.current = true;
     setLaunching(true);
     setError(null);
     setChannelStatuses([]);
-    track("campaign_publish_started", { mode: "simulation" });
+    track("campaign_publish_started", { mode: "landing_only" });
 
     const phases = [
-      "Preparing campaign...",
-      "Creating channel campaigns...",
-      "Validating tracking...",
-      "Confirming assessment destination...",
+      "Preparing campaign draft…",
+      "Publishing controlled landing page…",
+      "Validating attribution tracking…",
+      "Confirming assessment destination…",
     ];
     for (const p of phases) {
       setLaunchPhase(p);
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, 280));
     }
 
     try {
-      const apiChannels = Array.from(
+      const plannedChannels = Array.from(
         new Set(
-          liveChannels.map((c) => {
+          draft.channels.map((c) => {
             if (c === "facebook" || c === "instagram") return "meta";
             return c;
           }),
@@ -312,7 +315,7 @@ export function LaunchCampaignWizard({
           draft: {
             owner_type: ownerType,
             name: draft.name,
-            description: `Retirement opportunities via ${draft.channels.join(", ")}`,
+            description: `Controlled landing test · planned channels: ${draft.channels.join(", ") || "none"}`,
             goal:
               draft.goal === "generate_retirement_opportunities"
                 ? "generate_leads"
@@ -336,7 +339,7 @@ export function LaunchCampaignWizard({
             territories: draft.locations.includes("Nationwide")
               ? ["US"]
               : draft.locations,
-            channels: apiChannels.length ? apiChannels : ["linkedin"],
+            channels: plannedChannels.length ? plannedChannels : ["email"],
             destination: "interactive_assessment",
             budget_cents: Math.round(draft.budget * 100),
             budget_mode: draft.budgetMode,
@@ -362,22 +365,28 @@ export function LaunchCampaignWizard({
         }),
       });
       const json = await response.json();
-      if (!response.ok) throw new Error(json.error ?? "Launch failed");
+      if (!response.ok) throw new Error(json.error ?? "Landing publish failed");
 
-      const statuses: LaunchChannelStatus[] = CHANNELS.filter((c) =>
-        draft.channels.includes(c.key),
-      ).map((c) => {
-        if (!c.connected) {
-          return {
-            channel: c.label,
-            status: "FAILED",
-            message: "Account not connected — retry after connecting.",
-          };
-        }
-        return { channel: c.label, status: "SIMULATION" };
-      });
+      const statuses: LaunchChannelStatus[] = [
+        {
+          channel: "Controlled landing page",
+          status: "LANDING_ONLY",
+          message: "Public /c/ link active for synthetic tests — no paid spend.",
+        },
+        ...CHANNELS.filter((c) => draft.channels.includes(c.key)).map((c) => ({
+          channel: c.label,
+          status: "SKIPPED" as const,
+          message:
+            "Paid publish skipped — no live provider confirmation in this beta.",
+        })),
+      ];
       setChannelStatuses(statuses);
       setCampaignId(json.campaign.id);
+      setPublicPath(
+        typeof json.publicPath === "string"
+          ? json.publicPath
+          : `/c/${json.campaign.organization_slug}/${json.campaign.slug}`,
+      );
       setSuccess(true);
       try {
         localStorage.removeItem(DRAFT_KEY);
@@ -386,13 +395,14 @@ export function LaunchCampaignWizard({
       }
       track("campaign_publish_succeeded", {
         campaignId: json.campaign.id,
-        live: statuses.filter((s) => s.status === "SIMULATION").length,
-        failed: statuses.filter((s) => s.status === "FAILED").length,
+        mode: "landing_only",
+        paidChannelsLive: 0,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Launch failed");
+      setError(err instanceof Error ? err.message : "Landing publish failed");
       track("campaign_publish_failed", {
         message: err instanceof Error ? err.message : "unknown",
+        mode: "landing_only",
       });
     } finally {
       setLaunching(false);
@@ -401,64 +411,58 @@ export function LaunchCampaignWizard({
     }
   }
 
-  async function retryTikTok() {
-    setChannelStatuses((prev) =>
-      prev.map((s) =>
-        s.channel === "TikTok"
-          ? {
-              channel: "TikTok",
-              status: "FAILED",
-              message:
-                "TikTok still requires a connected account. Connect TikTok, then retry.",
-            }
-          : s,
-      ),
-    );
-  }
-
   if (success && campaignId) {
-    const liveCount = channelStatuses.filter((s) => s.status === "SIMULATION").length;
-    const failed = channelStatuses.filter((s) => s.status === "FAILED");
+    const landingOk = channelStatuses.some((s) => s.status === "LANDING_ONLY");
+    const skippedPaid = channelStatuses.filter((s) => s.status === "SKIPPED");
     return (
       <div className="space-y-6">
         <div className="rounded-[16px] border border-[var(--altus-border)] bg-[linear-gradient(135deg,#003d75,#0074C8)] px-6 py-8 text-white shadow-[var(--altus-shadow)]">
           <p className="text-[11px] font-semibold tracking-[0.16em] text-white/80">
-            CAMPAIGN LAUNCHED · SIMULATED DATA
+            LANDING LIVE · NO PAID ADS
           </p>
           <h2 className="mt-2 font-[family-name:var(--font-display)] text-3xl tracking-tight">
             {draft.name}
           </h2>
           <p className="mt-2 text-sm text-white/90">
-            {liveCount} channel{liveCount === 1 ? "" : "s"} live
-            {failed.length
-              ? ` · ${failed.length} need attention`
+            {landingOk
+              ? "Controlled test link published. Paid social was not activated."
+              : "Campaign saved — review channel status below."}
+            {skippedPaid.length
+              ? ` · ${skippedPaid.length} paid channel${skippedPaid.length === 1 ? "" : "s"} skipped`
               : ""}
           </p>
+          {publicPath ? (
+            <p className="mt-4 break-all rounded-md bg-white/10 px-3 py-2 font-mono text-xs text-white">
+              {publicPath}
+            </p>
+          ) : null}
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href={`/app/campaigns/${campaignId}`}
-              className="rounded-md bg-white px-4 py-2.5 text-sm font-semibold text-[var(--altus-blue)]"
-            >
-              View Campaign Health
-            </Link>
+            {publicPath ? (
+              <Link
+                href={publicPath}
+                className="rounded-md bg-white px-4 py-2.5 text-sm font-semibold text-[var(--altus-blue)]"
+              >
+                Open test landing page
+              </Link>
+            ) : null}
             <Link
               href={`/app/campaigns/${campaignId}`}
               className="rounded-md border border-white/40 px-4 py-2.5 text-sm font-semibold text-white"
             >
-              View Campaign
+              View campaign
             </Link>
             <Link
-              href="/app/campaigns/new"
+              href="/app/leads"
               className="rounded-md border border-white/40 px-4 py-2.5 text-sm font-semibold text-white"
             >
-              Create Another Campaign
+              Lead inbox
             </Link>
           </div>
         </div>
 
         <div className="rounded-[12px] border border-[var(--altus-border)] bg-white p-5 shadow-[var(--altus-shadow)]">
           <h3 className="text-sm font-bold uppercase tracking-wide text-[var(--altus-text-secondary)]">
-            Channel status
+            Publish status
           </h3>
           <ul className="mt-3 space-y-2">
             {channelStatuses.map((s) => (
@@ -470,22 +474,23 @@ export function LaunchCampaignWizard({
                 <span
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[11px] font-bold uppercase",
-                    s.status === "SIMULATION"
-                      ? "bg-amber-50 text-amber-900"
-                      : "bg-red-50 text-red-800",
+                    s.status === "LANDING_ONLY"
+                      ? "bg-emerald-50 text-emerald-900"
+                      : s.status === "SKIPPED"
+                        ? "bg-slate-100 text-slate-700"
+                        : s.status === "SIMULATION"
+                          ? "bg-amber-50 text-amber-900"
+                          : "bg-red-50 text-red-800",
                   )}
                 >
-                  {s.status === "SIMULATION" ? "✓ Simulation" : "! Failed"}
+                  {s.status === "LANDING_ONLY"
+                    ? "✓ Landing live"
+                    : s.status === "SKIPPED"
+                      ? "Skipped (no spend)"
+                      : s.status === "SIMULATION"
+                        ? "✓ Simulation"
+                        : "! Failed"}
                 </span>
-                {s.status === "FAILED" && s.channel === "TikTok" ? (
-                  <button
-                    type="button"
-                    onClick={() => void retryTikTok()}
-                    className="text-xs font-semibold text-[var(--altus-blue)]"
-                  >
-                    Retry TikTok
-                  </button>
-                ) : null}
                 {s.message ? (
                   <span className="w-full text-xs text-[var(--altus-text-secondary)]">
                     {s.message}
@@ -499,11 +504,11 @@ export function LaunchCampaignWizard({
         <div className="rounded-[12px] border border-[var(--altus-border)] bg-white p-5 shadow-[var(--altus-shadow)]">
           <h3 className="text-lg font-bold">What happens next</h3>
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-[var(--altus-text)]">
-            <li>Traffic begins arriving (simulation or live channels)</li>
-            <li>ALTUS captures attribution</li>
-            <li>Prospects complete the assessment</li>
-            <li>ALTUS scores opportunities</li>
-            <li>Qualified leads enter your workflow</li>
+            <li>Share the controlled /c/ link (no paid ads required)</li>
+            <li>Synthetic visitor completes the assessment</li>
+            <li>ALTUS captures attribution and creates the lead</li>
+            <li>Open the lead → click-to-call on an authorized test number</li>
+            <li>Record the real outcome and advance the pipeline</li>
           </ol>
         </div>
       </div>
@@ -663,7 +668,7 @@ export function LaunchCampaignWizard({
             launchPhase={launchPhase}
             error={error}
             canLaunch={canLaunch}
-            onLaunch={() => void launchSimulation()}
+            onLaunch={() => void publishLandingPage()}
           />
         )}
       </div>
@@ -1378,23 +1383,28 @@ function StepLaunch({
 }) {
   return (
     <div className="space-y-5">
-      <h2 className="text-xl font-bold tracking-tight">Ready to Launch?</h2>
-      <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
-        SIMULATION MODE — no real advertising spend. Clearly labeled simulated
-        data.
+      <h2 className="text-xl font-bold tracking-tight">Publish landing page</h2>
+      <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        This publishes a <strong>controlled /c/ test link</strong> only. It does
+        not create Meta, LinkedIn, or TikTok ads, spend budget, or activate Lead
+        Ads. Paid publish stays blocked until founder approval and provider
+        confirmation.
       </p>
 
       <div className="grid gap-2 text-sm sm:grid-cols-2">
-        <Row label="Channels" value={liveChannels.join(", ") || "None ready"} />
-        <Row label="Budget" value={money(draft.budget)} />
+        <Row
+          label="Paid channels connected"
+          value={liveChannels.join(", ") || "None (expected)"}
+        />
+        <Row label="Planned budget (not spent)" value={money(draft.budget)} />
         <Row label="Start date" value={draft.startDate || "—"} />
         <Row label="Destination" value="ALTUS Retirement Assessment" />
       </div>
 
       {blockedChannels.length ? (
         <p className="text-sm text-amber-900">
-          {blockedChannels.join(", ")} will show as FAILED until connected.
-          Facebook / Instagram / LinkedIn can still go live in simulation.
+          {blockedChannels.join(", ")} remain disconnected. Landing publish still
+          works for synthetic traffic; paid ads stay off.
         </p>
       ) : null}
 
@@ -1411,14 +1421,15 @@ function StepLaunch({
 
       <button
         type="button"
-        disabled={!canLaunch || launching || liveChannels.length === 0}
+        disabled={!canLaunch || launching}
         onClick={onLaunch}
         className="min-h-12 w-full rounded-md bg-[var(--altus-blue)] px-4 py-3 text-sm font-bold uppercase tracking-wide text-white disabled:opacity-50 sm:w-auto"
       >
-        {launching ? "Launching…" : "Launch Campaign"}
+        {launching ? "Publishing landing…" : "Publish landing page"}
       </button>
       <p className="text-xs text-[var(--altus-text-secondary)]">
-        Save never publishes. Launch requires this explicit confirmation.
+        Save draft never publishes. This confirmation creates the public landing
+        experience only — zero advertising spend.
       </p>
     </div>
   );

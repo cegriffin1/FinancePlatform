@@ -47,15 +47,18 @@ const resumeSchema = z.object({
 /** Create AssessmentSession — attribution captured immediately. */
 export async function POST(request: Request) {
   try {
-    const gated = await enforcePublicConsumerLaunchGate();
-    if (gated) return gated;
-
     const ip = request.headers.get("x-forwarded-for") ?? "local";
     if (!rateLimit(`assessment-session:${ip}`, 30, 60_000)) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
     const body = createSchema.parse(await request.json());
+
+    const gated = await enforcePublicConsumerLaunchGate({
+      organizationSlug: body.organizationSlug,
+    });
+    if (gated) return gated;
+
     const durable = new DurableProspectService();
     const campaign = await durable.resolveCampaign(
       body.organizationSlug,

@@ -94,9 +94,15 @@ grant execute on function public.current_profile_id() to authenticated, service_
 revoke all on function public.set_updated_at() from public, anon, authenticated;
 grant execute on function public.set_updated_at() to service_role;
 
--- rls_auto_enable: event-trigger helper — not a client API
-revoke all on function public.rls_auto_enable() from public, anon, authenticated;
-grant execute on function public.rls_auto_enable() to service_role;
+-- rls_auto_enable: optional event-trigger helper — not a client API.
+-- Present on some hosted projects; absent on fresh empty databases.
+do $$
+begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'revoke all on function public.rls_auto_enable() from public, anon, authenticated';
+    execute 'grant execute on function public.rls_auto_enable() to service_role';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- DEFAULT PRIVILEGES FOR ROLE postgres (actual CLI migration table owner)

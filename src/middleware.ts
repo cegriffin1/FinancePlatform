@@ -3,6 +3,12 @@ import { createServerClient } from "@supabase/ssr";
 import { PASSWORD_SETUP_COOKIE } from "@/lib/auth/password-setup";
 import { userIsAuthorizedHighwaterLaunchTester } from "@/infrastructure/security/highwaterLaunchTester";
 import {
+  organizationSlugFromConsumerPath,
+  userHasStagingSystemRoleMembership,
+  userIsAuthorizedStagingOrgMember,
+} from "@/infrastructure/security/stagingOrgLandingAccess";
+import { isStagingSupabaseTarget } from "@/lib/environmentIdentity";
+import {
   isPublicConsumerApiPath,
   isPublicConsumerLaunchOpen,
   isPublicConsumerPath,
@@ -82,11 +88,22 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // Fail-closed Highwater / public consumer gate (server-side).
-  // Only active members of the configured tester org (default altus)
-  // with a system role may test while closed. Bare login is insufficient.
+  // Production: only configured Highwater launch-tester org members.
+  // Staging: also allow active members of the campaign's organization
+  // (org-scoped — never a general public bypass).
   if (consumerPath && !launchOpen) {
-    const authorized = await userIsAuthorizedHighwaterLaunchTester(user);
-    if (!authorized) {
+    const highwaterOk = await userIsAuthorizedHighwaterLaunchTester(user);
+    let stagingOk = false;
+    if (!highwaterOk && isStagingSupabaseTarget()) {
+      const orgSlug = organizationSlugFromConsumerPath(pathname);
+      if (orgSlug) {
+        stagingOk = await userIsAuthorizedStagingOrgMember(user, orgSlug);
+      } else if (isPublicConsumerApiPath(pathname) || pathname.startsWith("/assessment")) {
+        // Coarse auth for APIs/assessment; routes re-check org slug when known.
+        stagingOk = await userHasStagingSystemRoleMembership(user);
+      }
+    }
+    if (!highwaterOk && !stagingOk) {
       if (isPublicConsumerApiPath(pathname)) {
         return NextResponse.json(
           {
@@ -107,14 +124,15 @@ export async function middleware(request: NextRequest) {
     request.cookies.get(PASSWORD_SETUP_COOKIE)?.value === "1";
 
   // Invite/recovery sessions must finish password setup before workspace access.
-  if (
-    user &&
-    passwordSetupPending &&
-    !pathname.startsWith("/auth/set-password") &&
-    !pathname.startsWith("/auth/callback") &&
-    !pathname.startsWith("/auth/password-setup") &&
-    !pathname.startsWith("/auth/error")
-  ) {
+  const onPasswordUpdateSurface =
+    pathname.startsWith("/auth/set-password") ||
+    pathname.startsWith("/reset-password") ||
+    pathname.startsWith("/auth/callback") ||
+    pathname.startsWith("/auth/password-setup") ||
+    pathname.startsWith("/auth/error") ||
+    pathname.startsWith("/forgot-password");
+
+  if (user && passwordSetupPending && !onPasswordUpdateSurface) {
     return NextResponse.redirect(new URL("/auth/set-password", request.url));
   }
 

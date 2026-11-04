@@ -15,17 +15,17 @@ export default function AssessmentUnavailablePage() {
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#0b1f33_0%,#12324f_45%,#0b1f33_100%)] text-white">
       <div className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-16">
-        <p className="text-[11px] font-semibold tracking-[0.18em] text-white/70">
+        <p className="text-[11px] font-semibold tracking-[0.22em] text-white/70">
           {HIGHWATER_BRAND.name.toUpperCase()}
         </p>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight md:text-4xl">
-          Assessment coming soon
+        <h1 className="mt-5 text-4xl font-semibold tracking-tight md:text-5xl">
+          Coming soon
         </h1>
-        <p className="mt-4 text-base text-white/85 md:text-lg">
+        <p className="mt-5 max-w-xl text-base leading-relaxed text-white/85 md:text-lg">
           The Highwater Capital retirement assessment is not publicly available
           yet. No information is being collected on this page.
         </p>
-        <p className="mt-6 text-sm text-white/65">
+        <p className="mt-8 text-sm leading-relaxed text-white/65">
           {HIGHWATER_BRAND.positioning}
         </p>
       </div>

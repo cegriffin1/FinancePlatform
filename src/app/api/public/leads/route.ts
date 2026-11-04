@@ -56,9 +56,6 @@ const bodySchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const gated = await enforcePublicConsumerLaunchGate();
-    if (gated) return gated;
-
     const ip = request.headers.get("x-forwarded-for") ?? "local";
     if (!rateLimit(`public-leads:${ip}`, 8, 60_000)) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
@@ -66,6 +63,11 @@ export async function POST(request: Request) {
 
     const json = await request.json();
     const parsed = bodySchema.parse(json);
+
+    const gated = await enforcePublicConsumerLaunchGate({
+      organizationSlug: parsed.organizationSlug,
+    });
+    if (gated) return gated;
     const marketing =
       parsed.contact.consentMarketing === true ||
       parsed.contact.consentContact === true;

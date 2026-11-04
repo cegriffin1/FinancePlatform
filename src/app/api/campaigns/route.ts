@@ -6,10 +6,12 @@ import {
   updateCampaignStatus,
   duplicateCampaign,
 } from "@/application/growth/campaignService";
-import { CampaignMediaAttachmentService } from "@/application/media/CampaignMediaAttachmentService";
+import { DurableCampaignService } from "@/application/growth/DurableCampaignService";
 import type { CampaignOwnerType } from "@/domain/types/campaign-engine";
 import { requireOrgAuth } from "@/infrastructure/security/requireOrgAuth";
+import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { isSupabaseDataMode } from "@/lib/dataMode";
+import { logAltusError } from "@/lib/observability";
 
 export async function POST(request: Request) {
   const auth = await requireOrgAuth({ permission: "campaigns.create" });
@@ -37,17 +39,55 @@ export async function POST(request: Request) {
           ? body.draftId
           : null;
 
-      // Supabase mode: ensure a durable org-scoped campaign for media attachments.
-      if (isSupabaseDataMode() && auth.ctx.organizationId) {
-        const durableId = await new CampaignMediaAttachmentService().ensureDurableDraftCampaign(
-          {
+      // Supabase mode: durable org-scoped draft — never sim fallback.
+      if (isSupabaseDataMode()) {
+        if (!auth.ctx.organizationId) {
+          return NextResponse.json(
+            { error: "Organization required", code: "AUTHORIZATION_ERROR" },
+            { status: 403 },
+          );
+        }
+        try {
+          const supabase = createSupabaseServiceClient();
+          const durable = new DurableCampaignService(supabase);
+          const orgSlug = await durable.getOrganizationSlug(
+            auth.ctx.organizationId,
+          );
+          if (!orgSlug) {
+            return NextResponse.json(
+              { error: "Organization slug missing", code: "DATABASE_ERROR" },
+              { status: 503 },
+            );
+          }
+          const saved = await durable.saveDraft({
             organizationId: auth.ctx.organizationId,
+            organizationSlug: orgSlug,
+            ownerType: draft.owner_type,
             name: draft.name,
+            goal: draft.goal,
+            channels: draft.channels,
+            territories: draft.locations,
+            budgetCents:
+              draft.budget != null ? Math.round(draft.budget * 100) : undefined,
+            budgetMode: draft.budget_mode,
             campaignId: existingId,
             createdBy: auth.ctx.userId,
-          },
-        );
-        return NextResponse.json({ ok: true, campaignId: durableId });
+          });
+          return NextResponse.json({
+            ok: true,
+            campaignId: saved.id,
+            dataMode: "supabase",
+            publicPath: saved.publicPath,
+          });
+        } catch (e) {
+          logAltusError("DATABASE_ERROR", "Durable campaign draft failed", {
+            reason: e instanceof Error ? e.message : "unknown",
+          });
+          return NextResponse.json(
+            { error: "Unable to save campaign draft", code: "DATABASE_ERROR" },
+            { status: 503 },
+          );
+        }
       }
 
       if (existingId) {
@@ -134,8 +174,84 @@ export async function POST(request: Request) {
           branding: z.record(z.any()).optional(),
           organization_slug: z.string().optional(),
           qualification_template_key: z.string().optional(),
+          draftId: z.string().uuid().optional(),
         })
         .parse(body.draft);
+
+      // Supabase: durable landing-only publish — never sim, never claims social ads.
+      if (isSupabaseDataMode()) {
+        if (!auth.ctx.organizationId) {
+          return NextResponse.json(
+            { error: "Organization required", code: "AUTHORIZATION_ERROR" },
+            { status: 403 },
+          );
+        }
+        try {
+          const supabase = createSupabaseServiceClient();
+          const durable = new DurableCampaignService(supabase);
+          const orgSlug = await durable.getOrganizationSlug(
+            auth.ctx.organizationId,
+          );
+          if (!orgSlug) {
+            return NextResponse.json(
+              { error: "Organization slug missing", code: "DATABASE_ERROR" },
+              { status: 503 },
+            );
+          }
+          const existingId =
+            typeof body.draftId === "string" && body.draftId.length > 0
+              ? body.draftId
+              : draft.draftId ?? null;
+          const launched = await durable.createAndLaunchLanding({
+            organizationId: auth.ctx.organizationId,
+            organizationSlug: orgSlug,
+            ownerType: draft.owner_type,
+            name: draft.name,
+            description: draft.description,
+            goal: draft.goal,
+            strategy: draft.strategy,
+            secondaryStrategies: draft.secondary_strategies,
+            audience: draft.audience,
+            territories: draft.territories,
+            channels: draft.channels,
+            destination: draft.destination,
+            budgetCents: draft.budget_cents,
+            budgetMode: draft.budget_mode,
+            startDate: draft.start_date,
+            endDate: draft.end_date,
+            targetLeadCount: draft.target_lead_count,
+            landingHeadline: draft.landing_headline,
+            landingSupport: draft.landing_support,
+            branding: draft.branding,
+            qualificationTemplateKey:
+              draft.qualification_template_key ??
+              (draft.strategy.toLowerCase().includes("retirement")
+                ? "retirement-opportunity-v1"
+                : "business-growth-assessment-v1"),
+            campaignId: existingId,
+            createdBy: auth.ctx.userId,
+          });
+          return NextResponse.json({
+            ok: true,
+            campaign: launched,
+            publicPath: launched.publicPath,
+            dataMode: "supabase",
+            publishMode: "landing_only",
+            socialPublishConfirmed: false,
+          });
+        } catch (e) {
+          logAltusError("DATABASE_ERROR", "Durable campaign launch failed", {
+            reason: e instanceof Error ? e.message : "unknown",
+          });
+          return NextResponse.json(
+            {
+              error: "Unable to publish landing campaign",
+              code: "DATABASE_ERROR",
+            },
+            { status: 503 },
+          );
+        }
+      }
 
       const orgSlug =
         draft.organization_slug ??
@@ -186,10 +302,20 @@ export async function POST(request: Request) {
         ok: true,
         campaign: launched,
         publicPath: `/c/${launched.organization_slug}/${launched.slug}`,
+        dataMode: "simulation",
       });
     }
 
     if (action === "status") {
+      if (isSupabaseDataMode()) {
+        return NextResponse.json(
+          {
+            error: "Use durable campaign update paths in supabase mode",
+            code: "USE_DURABLE_CAMPAIGN",
+          },
+          { status: 400 },
+        );
+      }
       const parsed = z
         .object({
           campaignId: z.string().uuid(),
@@ -201,6 +327,15 @@ export async function POST(request: Request) {
     }
 
     if (action === "duplicate") {
+      if (isSupabaseDataMode()) {
+        return NextResponse.json(
+          {
+            error: "Campaign duplicate is simulation-only in this build",
+            code: "USE_DURABLE_CAMPAIGN",
+          },
+          { status: 400 },
+        );
+      }
       const parsed = z.object({ campaignId: z.string().uuid() }).parse(body);
       const campaign = duplicateCampaign(parsed.campaignId);
       return NextResponse.json({ ok: true, campaign });

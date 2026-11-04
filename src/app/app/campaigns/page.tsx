@@ -7,19 +7,43 @@ import { safeCampaignAnalytics } from "@/application/growth/workspaceView";
 
 type StatePayload = {
   campaigns: SimCampaign[];
+  activity?: {
+    leads: number;
+    call_attempts: number;
+    open_follow_ups: number;
+    notes: number;
+  };
 };
 
 export default function CampaignsPage() {
   const [campaigns, setCampaigns] = useState<SimCampaign[]>([]);
+  const [activity, setActivity] = useState<StatePayload["activity"] | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/campaigns/state", { cache: "no-store" });
-      const json = (await res.json()) as StatePayload;
-      setCampaigns(json.campaigns ?? []);
+      const json = (await res.json()) as StatePayload & {
+        error?: string;
+        code?: string;
+      };
+      if (!res.ok) {
+        setCampaigns([]);
+        setActivity(null);
+        setError(json.error ?? `Unable to load campaigns (${res.status})`);
+        return;
+      }
+      setCampaigns(Array.isArray(json.campaigns) ? json.campaigns : []);
+      setActivity(json.activity ?? null);
     } catch {
       setCampaigns([]);
+      setActivity(null);
+      setError("Unable to load campaigns");
     } finally {
       setLoading(false);
     }
@@ -76,9 +100,48 @@ export default function CampaignsPage() {
         </Link>
       </div>
 
+      {error ? (
+        <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+          {error}{" "}
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => void refresh()}
+          >
+            Retry
+          </button>
+        </p>
+      ) : null}
+
+      {activity ? (
+        <section
+          aria-label="Persisted activity"
+          className="grid gap-3 sm:grid-cols-4"
+        >
+          {[
+            ["Leads", activity.leads],
+            ["Call attempts", activity.call_attempts],
+            ["Open follow-ups", activity.open_follow_ups],
+            ["Notes", activity.notes],
+          ].map(([label, value]) => (
+            <div
+              key={label as string}
+              className="rounded-[12px] border border-[var(--altus-border)] bg-white px-4 py-3 shadow-[var(--altus-shadow)]"
+            >
+              <p className="text-2xl font-bold text-[var(--altus-blue)]">
+                {value as number}
+              </p>
+              <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-[var(--altus-text-secondary)]">
+                {label as string}
+              </p>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
       {loading ? (
         <p className="text-sm text-[var(--altus-text-secondary)]">Loading…</p>
-      ) : campaigns.length === 0 ? (
+      ) : campaigns.length === 0 && !error ? (
         <div className="rounded-[12px] border border-dashed border-[var(--altus-border)] bg-white p-10 text-center shadow-[var(--altus-shadow)]">
           <h2 className="text-xl font-bold text-[var(--altus-text)]">
             Launch your first ALTUS campaign

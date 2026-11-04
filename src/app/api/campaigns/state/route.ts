@@ -17,23 +17,55 @@ export async function GET() {
   if (isSupabaseDataMode() && auth.ctx.organizationId) {
     try {
       const supabase = createSupabaseServiceClient();
-      const { data: leadRows, error } = await supabase
-        .from("leads")
-        .select("*")
-        .eq("organization_id", auth.ctx.organizationId)
-        .order("created_at", { ascending: false })
-        .limit(500);
+      const orgId = auth.ctx.organizationId;
+      const [
+        { data: leadRows, error },
+        { data: campaignRows },
+        { data: org },
+        { count: callAttemptCount },
+        { count: followUpOpenCount },
+        { count: noteCount },
+      ] = await Promise.all([
+        supabase
+          .from("leads")
+          .select("*")
+          .eq("organization_id", orgId)
+          .order("created_at", { ascending: false })
+          .limit(500),
+        supabase
+          .from("campaigns")
+          .select("*")
+          .eq("organization_id", orgId)
+          .limit(200),
+        supabase
+          .from("organizations")
+          .select("id, slug, name")
+          .eq("id", orgId)
+          .maybeSingle(),
+        supabase
+          .from("crm_contact_attempts")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .eq("channel", "call"),
+        supabase
+          .from("crm_follow_ups")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", orgId)
+          .eq("status", "open"),
+        supabase
+          .from("crm_notes")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", orgId),
+      ]);
       if (error) throw error;
 
-      const { data: campaignRows } = await supabase
-        .from("campaigns")
-        .select("*")
-        .eq("organization_id", auth.ctx.organizationId)
-        .limit(200);
-
+      const orgSlug = org?.slug ? String(org.slug) : "org";
       const leads = (leadRows ?? []).map((l) => mapDurableLead(l));
       const campaigns = enrichCampaignsWithLeadCounts(
-        campaignRows ?? [],
+        (campaignRows ?? []).map((c) => ({
+          ...c,
+          organization_slug: orgSlug,
+        })),
         leads,
       );
 
@@ -44,12 +76,18 @@ export async function GET() {
         notifications: [],
         organizations: [
           {
-            id: auth.ctx.organizationId,
-            slug: "org",
-            name: "Organization",
+            id: orgId,
+            slug: orgSlug,
+            name: org?.name ?? "Organization",
             tier: "growth",
           },
         ],
+        activity: {
+          leads: leads.length,
+          call_attempts: callAttemptCount ?? 0,
+          open_follow_ups: followUpOpenCount ?? 0,
+          notes: noteCount ?? 0,
+        },
         dataMode: "supabase",
       });
     } catch (e) {

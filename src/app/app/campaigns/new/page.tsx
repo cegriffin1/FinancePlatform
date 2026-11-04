@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LaunchCampaignWizard } from "@/components/campaigns/LaunchCampaignWizard";
+import { CampaignStudioShell } from "@/components/campaigns/CampaignStudioShell";
 
 type SearchParams = Promise<{ owner?: string }>;
 
@@ -15,22 +16,25 @@ export default async function NewCampaignPage({
       : "SUBSCRIBER_CAMPAIGN";
 
   return (
-    <div className="space-y-4">
+    <CampaignStudioShell>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[var(--altus-text)]">
-            Create campaign
-          </h1>
-          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
-            Guided launch — goal, channels, audience, creative, budget, and
-            prospect experience.
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--altus-text)]">
+            Campaign builder
+          </h2>
+          <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
+            Guided flow — objective, channels, audience, creative, budget,
+            destination, review, then simulation launch only.
           </p>
         </div>
-        <Link href="/app/campaigns" className="text-sm font-semibold text-[var(--altus-blue)]">
-          ← Campaigns
+        <Link
+          href="/app/campaigns"
+          className="text-sm font-semibold text-[var(--altus-blue)]"
+        >
+          ← All campaigns
         </Link>
       </div>
       <LaunchCampaignWizard ownerType={ownerType} />
-    </div>
+    </CampaignStudioShell>
   );
 }
