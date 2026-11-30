@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   HIGHWATER_BRAND,
   HIGHWATER_PUBLIC_DISCLAIMER,
@@ -7,13 +6,12 @@ import { HighwaterEmbeddedAssessment } from "@/components/highwater/HighwaterEmb
 import { HighwaterFaq } from "@/components/highwater/HighwaterFaq";
 import { HighwaterFeaturedResources } from "@/components/highwater/HighwaterFeaturedResources";
 import { HighwaterFinalCta } from "@/components/highwater/HighwaterFinalCta";
+import { HighwaterHeroCtas } from "@/components/highwater/HighwaterHeroCtas";
 import { HighwaterHeroSlideshow } from "@/components/highwater/HighwaterHeroSlideshow";
 import { HighwaterJourney } from "@/components/highwater/HighwaterJourney";
 import { HighwaterMobileStickyCta } from "@/components/highwater/HighwaterMobileStickyCta";
 import { HighwaterPriorities } from "@/components/highwater/HighwaterPriorities";
 import { HighwaterRetirementCalculator } from "@/components/highwater/HighwaterRetirementCalculator";
-import { hwLinkButtonClass } from "@/components/highwater/ui/HwButton";
-import { isRetirementAssessmentPubliclyEnabled } from "@/lib/retirementIntakeConfig";
 
 const HERO_SLIDES = [
   {
@@ -35,8 +33,6 @@ const HERO_SLIDES = [
 ] as const;
 
 export function HighwaterHomePage() {
-  const retirementIntakeOpen = isRetirementAssessmentPubliclyEnabled();
-
   return (
     <>
       <section className="relative min-h-[min(92vh,920px)] overflow-hidden">
@@ -52,31 +48,17 @@ export function HighwaterHomePage() {
             Explore your retirement priorities, discover educational resources,
             and take the next step toward an informed financial future.
           </p>
-          <div className="mt-9 flex flex-wrap gap-3">
-            <a
-              href="#retirement-quiz"
-              className={hwLinkButtonClass("on-dark")}
-            >
-              {retirementIntakeOpen
-                ? "Start Your Free Retirement Assessment"
-                : "Learn About the Free Assessment"}
-            </a>
-            <Link
-              href="/resources"
-              className={hwLinkButtonClass("on-dark-secondary")}
-            >
-              Explore Retirement Resources
-            </Link>
-          </div>
+          <HighwaterHeroCtas />
           <p className="mt-7 max-w-xl text-xs leading-relaxed text-white/72">
             {HIGHWATER_PUBLIC_DISCLAIMER}
           </p>
         </div>
       </section>
 
-      <HighwaterPriorities />
-
+      {/* Primary acquisition: full retirement assessment immediately under hero */}
       <HighwaterEmbeddedAssessment />
+
+      <HighwaterPriorities />
 
       <HighwaterJourney />
 

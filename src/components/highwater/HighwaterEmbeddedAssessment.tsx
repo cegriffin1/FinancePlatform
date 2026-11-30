@@ -11,8 +11,9 @@ import {
 } from "@/lib/retirementIntakeConfig";
 
 /**
- * Original homepage quiz container (from 3be6e7d ConsumerDiscoveryQuiz chrome)
- * with retirement-opportunity-v2 embedded in place of the 6-question logic.
+ * Homepage quiz container — first section under the hero.
+ * Visual chrome from the original discovery quiz; logic is retirement-opportunity-v2.
+ * When intake is authorized, Question 1 auto-starts (no Start click required).
  */
 export function HighwaterEmbeddedAssessment() {
   const intakeOpen = isRetirementAssessmentPubliclyEnabled();
@@ -20,12 +21,11 @@ export function HighwaterEmbeddedAssessment() {
   return (
     <section
       id="retirement-quiz"
-      className="scroll-mt-24 border-y border-[var(--hw-border)]/80 bg-[color-mix(in_srgb,var(--hw-ivory)_55%,white)]"
+      className="scroll-mt-28 border-b border-[var(--hw-border)]/80 bg-[color-mix(in_srgb,var(--hw-ivory)_55%,white)] md:scroll-mt-32"
       aria-labelledby="quiz-heading"
     >
-      {/* Dual anchor for hero/footer CTAs that still target #retirement-assessment */}
-      <div id="retirement-assessment" className="scroll-mt-24" />
-      <div className="mx-auto max-w-[760px] px-5 py-14 md:py-20">
+      <div id="retirement-assessment" className="scroll-mt-28 md:scroll-mt-32" />
+      <div className="mx-auto max-w-[760px] px-5 pb-14 pt-10 md:pb-16 md:pt-12">
         <p className="hw-label">Free retirement assessment</p>
         <h2
           id="quiz-heading"
@@ -35,14 +35,14 @@ export function HighwaterEmbeddedAssessment() {
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
           Explore your retirement priorities, financial goals and future plans
-          with our free retirement assessment.
+          with our free educational retirement assessment.
         </p>
         <p className="mt-2 text-sm font-semibold text-[var(--hw-navy)]">
           Free. Educational. No obligation.
         </p>
 
         {intakeOpen ? (
-          <div className="mt-7 hw-quiz-embed">
+          <div className="mt-6 hw-quiz-embed">
             <RetirementAssessmentExperience
               organizationSlug={RETIREMENT_DIRECT_ORG_SLUG}
               campaignSlug={RETIREMENT_DIRECT_CAMPAIGN_SLUG}
@@ -51,11 +51,12 @@ export function HighwaterEmbeddedAssessment() {
               trafficSource="DIRECT_ASSESSMENT"
               embedded
               visualTheme="highwater"
+              autoStart
             />
           </div>
         ) : (
           <>
-            <div className="mt-7" aria-hidden>
+            <div className="mt-6" aria-hidden>
               <div className="h-2.5 overflow-hidden rounded-full bg-white ring-1 ring-[var(--hw-border)]">
                 <div
                   className="h-full rounded-full bg-[linear-gradient(90deg,var(--hw-navy),var(--hw-gold))]"
@@ -63,17 +64,17 @@ export function HighwaterEmbeddedAssessment() {
                 />
               </div>
               <p className="mt-2 text-xs font-medium text-[var(--hw-slate)]">
-                Assessment opens soon
+                Question 1 of your personalized path
               </p>
             </div>
-            <HwCard variant="white" className="mt-8 md:p-8">
+            <HwCard variant="white" className="mt-6 md:p-8">
               <h3 className="text-xl text-[var(--hw-navy)] md:text-2xl">
                 Free retirement assessment
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
-                Our guided educational assessment is not publicly available yet.
-                No information is being collected here. Explore retirement
-                education anytime while enrollment opens.
+                The interactive assessment will appear here when enrollment is
+                open. No personal or financial information is collected on this
+                page right now. Explore educational resources anytime.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link href="/resources" className={hwLinkButtonClass("primary")}>

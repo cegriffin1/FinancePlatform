@@ -40,6 +40,11 @@ export type RetirementAssessmentProps = {
    * Default remains ALTUS blue so CRM/homepage embeds are unchanged.
    */
   visualTheme?: "altus" | "highwater";
+  /**
+   * Homepage embed: skip intro and open Question 1 once the session is ready.
+   * Does not bypass allowlist/Turnstile/consent — only skips the Start click.
+   */
+  autoStart?: boolean;
 };
 
 type Phase =
@@ -106,6 +111,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     useState<RetirementNextStepId | null>(null);
   const [appointmentConfirmed, setAppointmentConfirmed] = useState(false);
   const sessionInit = useRef(false);
+  const autoStartInit = useRef(false);
 
   const current = engine.nextQuestion(answers);
   const stageMeta = engine.stageProgress(answers);
@@ -228,6 +234,25 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot session boot
   }, [props.organizationSlug, props.campaignSlug, props.trafficSource]);
 
+  // Homepage embed: open Question 1 automatically once the session is ready.
+  useEffect(() => {
+    if (!props.autoStart || !props.embedded) return;
+    if (autoStartInit.current) return;
+    if (!sessionReady || sessionBootError) return;
+    if (phase !== "intro") return;
+    if (restored) return;
+    autoStartInit.current = true;
+    void startAssessment({ scrollIntoView: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot auto-start after session boot
+  }, [
+    props.autoStart,
+    props.embedded,
+    sessionReady,
+    sessionBootError,
+    phase,
+    restored,
+  ]);
+
   useEffect(() => {
     if (phase === "done" || phase === "intro" || phase === "analyzing") return;
     try {
@@ -314,7 +339,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     }
   }
 
-  async function startAssessment() {
+  async function startAssessment(options?: { scrollIntoView?: boolean }) {
     // Never advance without a durable (or mode-valid) session — no silent sim path.
     if (!sessionId || !resumeToken || !sessionReady) {
       const ok = await createDurableSession();
@@ -330,10 +355,14 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
       template: engine.definition.key,
       version: engine.definition.version,
     });
-    if (props.embedded) {
-      document
-        .getElementById("retirement-quiz")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (props.embedded && options?.scrollIntoView !== false) {
+      const el = document.getElementById("retirement-quiz");
+      if (el) {
+        const headerOffset = 96;
+        const top =
+          el.getBoundingClientRect().top + window.scrollY - headerOffset;
+        window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+      }
     }
   }
 
@@ -756,42 +785,48 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
           >
             {props.embedded && highwaterTheme ? (
               <>
-                <h3 className="text-xl text-[var(--hw-navy)] md:text-2xl">
-                  Ready to begin?
-                </h3>
-                <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
-                  One question at a time — covering your goals, timeline, and how
-                  you would like to take the next step.
-                </p>
                 {sessionBootError ? (
                   <div
-                    className="mt-6 rounded-[14px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+                    className="rounded-[14px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
                     role="alert"
                   >
                     <p className="font-semibold">Assessment unavailable</p>
                     <p className="mt-1">{sessionBootError}</p>
                     <button
                       type="button"
-                      className="mt-3 inline-flex min-h-12 items-center justify-center rounded-full bg-[var(--hw-navy)] px-5 text-sm font-semibold text-white"
+                      className="mt-3 inline-flex min-h-12 items-center justify-center rounded-full bg-[var(--hw-navy)] px-5 !text-[var(--hw-white)] text-sm font-semibold"
                       onClick={() => void createDurableSession()}
                     >
                       Retry
                     </button>
                   </div>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={
-                    Boolean(sessionBootError) ||
-                    (!sessionReady && !sessionBootError)
-                  }
-                  className="mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-[var(--hw-navy)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--hw-navy-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--hw-navy)] disabled:cursor-not-allowed disabled:opacity-55"
-                  onClick={() => void startAssessment()}
-                >
-                  {!sessionReady && !sessionBootError
-                    ? "Preparing…"
-                    : "Continue"}
-                </button>
+                ) : props.autoStart ? (
+                  <p
+                    className="text-sm font-medium text-[var(--hw-slate)]"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    Preparing your first question…
+                  </p>
+                ) : (
+                  <>
+                    <h3 className="text-xl text-[var(--hw-navy)] md:text-2xl">
+                      Ready to begin?
+                    </h3>
+                    <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
+                      One question at a time — covering your goals, timeline, and
+                      how you would like to take the next step.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={!sessionReady && !sessionBootError}
+                      className="mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-[var(--hw-navy)] px-5 text-sm font-semibold !text-[var(--hw-white)] transition hover:bg-[var(--hw-navy-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--hw-navy)] disabled:cursor-not-allowed disabled:opacity-55"
+                      onClick={() => void startAssessment()}
+                    >
+                      {!sessionReady ? "Preparing…" : "Continue"}
+                    </button>
+                  </>
+                )}
               </>
             ) : (
               <>
