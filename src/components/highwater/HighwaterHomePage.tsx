@@ -36,12 +36,6 @@ const HERO_SLIDES = [
 
 export function HighwaterHomePage() {
   const retirementIntakeOpen = isRetirementAssessmentPubliclyEnabled();
-  const primaryHref = retirementIntakeOpen
-    ? "#retirement-assessment"
-    : "/resources";
-  const primaryLabel = retirementIntakeOpen
-    ? "Start Your Free Retirement Assessment"
-    : "Explore Retirement Resources";
 
   return (
     <>
@@ -51,7 +45,7 @@ export function HighwaterHomePage() {
           <p className="hw-label hw-animate-rise text-[var(--hw-champagne)]">
             Your future. Your next chapter.
           </p>
-          <h1 className="hw-animate-rise-delay mt-4 max-w-[18ch] text-4xl leading-[1.08] text-white md:text-6xl lg:text-[4.1rem]">
+          <h1 className="hw-animate-rise-delay mt-4 max-w-[18ch] text-4xl leading-[1.08] text-white md:text-5xl lg:text-[3.75rem]">
             Retirement begins with a better understanding of your options.
           </h1>
           <p className="hw-animate-rise-delay-2 mt-5 max-w-[40ch] text-base leading-relaxed text-white/90 md:text-lg">
@@ -60,17 +54,23 @@ export function HighwaterHomePage() {
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
             {retirementIntakeOpen ? (
-              <a href={primaryHref} className={hwLinkButtonClass("on-dark")}>
-                {primaryLabel}
+              <a
+                href="#retirement-assessment"
+                className={hwLinkButtonClass("on-dark")}
+              >
+                Start Your Free Retirement Assessment
               </a>
             ) : (
-              <Link href={primaryHref} className={hwLinkButtonClass("on-dark")}>
-                {primaryLabel}
-              </Link>
+              <a
+                href="#retirement-assessment"
+                className={hwLinkButtonClass("on-dark")}
+              >
+                Learn About the Free Assessment
+              </a>
             )}
             <Link
               href="/resources"
-              className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/45 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/70 bg-white/15 px-5 text-sm font-semibold text-white shadow-sm backdrop-blur transition hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Explore Retirement Resources
             </Link>
