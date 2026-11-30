@@ -117,6 +117,7 @@ export const DEFAULT_TEMPERATURE_THRESHOLDS = [
 
 /** Configurable repositionable asset bands (cents). */
 export const DEFAULT_ASSET_BANDS = [
+  // —— Historical v1/v2 keys (never rewrite past leads) ——
   {
     key: "Under $250K",
     tier: "BELOW_TARGET" as AssetCommercialTier,
@@ -168,6 +169,70 @@ export const DEFAULT_ASSET_BANDS = [
   },
   {
     key: "$3M+",
+    tier: "BLACK" as AssetCommercialTier,
+    min_cents: 300_000_000,
+    max_cents: null,
+    opportunity_points: 30,
+  },
+  // —— Active v3 consumer-facing band labels ——
+  {
+    key: "None currently available",
+    tier: "BELOW_TARGET" as AssetCommercialTier,
+    min_cents: 0,
+    max_cents: 0,
+    opportunity_points: 0,
+  },
+  {
+    key: "Under $250,000",
+    tier: "BELOW_TARGET" as AssetCommercialTier,
+    min_cents: 0,
+    max_cents: 24_999_900,
+    opportunity_points: 3,
+  },
+  {
+    key: "$250,000–$499,999",
+    tier: "GOLD" as AssetCommercialTier,
+    min_cents: 25_000_000,
+    max_cents: 49_999_900,
+    opportunity_points: 15,
+  },
+  {
+    key: "$500,000–$749,999",
+    tier: "GOLD" as AssetCommercialTier,
+    min_cents: 50_000_000,
+    max_cents: 74_999_900,
+    opportunity_points: 20,
+  },
+  {
+    key: "$750,000–$999,999",
+    tier: "GOLD" as AssetCommercialTier,
+    min_cents: 75_000_000,
+    max_cents: 99_999_900,
+    opportunity_points: 25,
+  },
+  {
+    key: "$1 million–under $2 million",
+    tier: "DIAMOND" as AssetCommercialTier,
+    min_cents: 100_000_000,
+    max_cents: 199_999_900,
+    opportunity_points: 28,
+  },
+  {
+    key: "$2 million–under $3 million",
+    tier: "DIAMOND" as AssetCommercialTier,
+    min_cents: 200_000_000,
+    max_cents: 299_999_900,
+    opportunity_points: 30,
+  },
+  {
+    key: "$1 million–under $3 million",
+    tier: "DIAMOND" as AssetCommercialTier,
+    min_cents: 100_000_000,
+    max_cents: 299_999_900,
+    opportunity_points: 30,
+  },
+  {
+    key: "$3 million or more",
     tier: "BLACK" as AssetCommercialTier,
     min_cents: 300_000_000,
     max_cents: null,

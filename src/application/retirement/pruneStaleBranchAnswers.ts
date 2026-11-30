@@ -1,6 +1,6 @@
 import {
-  ACTIVE_RETIREMENT_ASSESSMENT,
   getApplicableQuestions,
+  getRetirementAssessmentDefinition,
 } from "@/application/retirement/assessmentDefinition";
 
 /**
@@ -10,8 +10,13 @@ import {
  */
 export function pruneStaleBranchAnswers(
   answers: Record<string, string>,
+  definitionKey?: string | null,
 ): Record<string, string> {
-  const definition = ACTIVE_RETIREMENT_ASSESSMENT;
+  const definition = getRetirementAssessmentDefinition(
+    definitionKey ??
+      answers.assessment_definition_id ??
+      answers.quiz_version,
+  );
   const applicable = new Set(
     getApplicableQuestions(answers, definition).map((q) => q.id),
   );

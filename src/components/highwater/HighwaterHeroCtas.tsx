@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { hwLinkButtonClass } from "@/components/highwater/ui/HwButton";
-import { isRetirementAssessmentPubliclyEnabled } from "@/lib/retirementIntakeConfig";
+import {
+  isRetirementAssessmentLiveIntakeEnabled,
+  isRetirementAssessmentVisible,
+} from "@/lib/retirementIntakeConfig";
 
 function scrollToQuiz(event: React.MouseEvent<HTMLAnchorElement>) {
   const el = document.getElementById("retirement-quiz");
@@ -20,7 +23,8 @@ function scrollToQuiz(event: React.MouseEvent<HTMLAnchorElement>) {
 
 /** Hero CTA pair — primary scrolls to homepage quiz with sticky-header offset. */
 export function HighwaterHeroCtas() {
-  const intakeOpen = isRetirementAssessmentPubliclyEnabled();
+  const visible = isRetirementAssessmentVisible();
+  const liveIntake = isRetirementAssessmentLiveIntakeEnabled();
   return (
     <div className="mt-9 flex flex-wrap gap-3">
       <a
@@ -28,9 +32,11 @@ export function HighwaterHeroCtas() {
         className={hwLinkButtonClass("on-dark")}
         onClick={scrollToQuiz}
       >
-        {intakeOpen
+        {liveIntake
           ? "Start Your Free Retirement Assessment"
-          : "Learn About the Free Assessment"}
+          : visible
+            ? "Explore the Free Assessment"
+            : "Learn About the Free Assessment"}
       </a>
       <Link href="/resources" className={hwLinkButtonClass("on-dark-secondary")}>
         Explore Retirement Resources

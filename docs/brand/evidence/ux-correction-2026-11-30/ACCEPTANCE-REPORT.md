@@ -25,7 +25,7 @@
 1. **Original navigation restored** — Home · Retirement · Annuities · Life Insurance · Resources · Agent Login (from `3be6e7d`), including mobile strip.
 2. **Original quiz container restored visually** — `#retirement-quiz`, ivory band, white card, progress rail, “Not sure where to start?” hierarchy.
 3. **Six-question logic replaced** — `retirement-opportunity-v2` via `RetirementAssessmentExperience` when enabled; gated educational card while closed.
-4. **CTA readability** — shared `HwButton` uses `!text-[var(--hw-*)]` so labels no longer inherit `.hw-public` ink onto navy fills. Measured ratios (live): Agent Login / ivory CTAs ≈ **16.5:1**; navy primary ≈ **18.2:1**; hero secondary ivory-on-navy tint ≈ **16.5:1**.
+4. **CTA readability** — shared `HwButton` uses important text utilities tied to Highwater CSS variables (`--hw-white`, `--hw-navy`, `--hw-ivory`) so labels no longer inherit `.hw-public` ink onto navy fills. Measured ratios (live): Agent Login / ivory CTAs ≈ **16.5:1**; navy primary ≈ **18.2:1**; hero secondary ivory-on-navy tint ≈ **16.5:1**.
 5. **Unwanted sections remain removed** — no PRIMARY RETIREMENT placeholder; no LICENSED PARTNER card.
 6. **RHP default provider copy remains removed** from Highwater-owned pages.
 7. **Successful enhancements retained** — priorities, calculator, journey, resources, FAQ, premium footer, hero slideshow.

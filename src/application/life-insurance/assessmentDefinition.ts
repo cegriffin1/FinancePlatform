@@ -101,6 +101,6 @@ export function resolveQualificationTemplateKey(
   ) {
     return FLORIDA_LIFE_INSURANCE_CONSULTATION_V1.key;
   }
-  if (s.includes("retirement")) return "retirement-opportunity-v1";
+  if (s.includes("retirement")) return "retirement-opportunity-v3";
   return "business-growth-assessment-v1";
 }

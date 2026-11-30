@@ -45,6 +45,11 @@ export type RetirementAssessmentProps = {
    * Does not bypass allowlist/Turnstile/consent — only skips the Start click.
    */
   autoStart?: boolean;
+  /**
+   * live — durable session + lead intake when authorized.
+   * educational_demo — real v3 UI in memory only; no sessions, leads, or bookings.
+   */
+  interactionMode?: "live" | "educational_demo";
 };
 
 type Phase =
@@ -78,7 +83,8 @@ function readAttribution(trafficSource?: string) {
 }
 
 export function RetirementAssessmentExperience(props: RetirementAssessmentProps) {
-  const [phase, setPhase] = useState<Phase>("intro");
+  const isDemo = props.interactionMode === "educational_demo";
+  const [phase, setPhase] = useState<Phase>(isDemo && props.autoStart ? "questions" : "intro");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<string[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -105,13 +111,13 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   const [leadId, setLeadId] = useState<string | null>(null);
   const [icsPath, setIcsPath] = useState<string | null>(null);
   const [bookedSlotLabel, setBookedSlotLabel] = useState<string | null>(null);
-  const [sessionReady, setSessionReady] = useState(false);
+  const [sessionReady, setSessionReady] = useState(isDemo);
   const [sessionBootError, setSessionBootError] = useState<string | null>(null);
   const [nextStepChoice, setNextStepChoice] =
     useState<RetirementNextStepId | null>(null);
   const [appointmentConfirmed, setAppointmentConfirmed] = useState(false);
   const sessionInit = useRef(false);
-  const autoStartInit = useRef(false);
+  const autoStartInit = useRef(isDemo && Boolean(props.autoStart));
 
   const current = engine.nextQuestion(answers);
   const stageMeta = engine.stageProgress(answers);
@@ -163,6 +169,15 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   useEffect(() => {
     if (sessionInit.current) return;
     sessionInit.current = true;
+
+    if (isDemo) {
+      setSessionReady(true);
+      setSessionBootError(null);
+      if (props.autoStart) {
+        setPhase("questions");
+      }
+      return;
+    }
 
     const params = new URLSearchParams(window.location.search);
     if (params.get("reset") === "1") {
@@ -238,6 +253,11 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   useEffect(() => {
     if (!props.autoStart || !props.embedded) return;
     if (autoStartInit.current) return;
+    if (isDemo) {
+      autoStartInit.current = true;
+      setPhase("questions");
+      return;
+    }
     if (!sessionReady || sessionBootError) return;
     if (phase !== "intro") return;
     if (restored) return;
@@ -247,6 +267,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   }, [
     props.autoStart,
     props.embedded,
+    isDemo,
     sessionReady,
     sessionBootError,
     phase,
@@ -254,6 +275,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   ]);
 
   useEffect(() => {
+    if (isDemo) return;
     if (phase === "done" || phase === "intro" || phase === "analyzing") return;
     try {
       sessionStorage.setItem(
@@ -271,6 +293,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
       // ignore
     }
   }, [
+    isDemo,
     answers,
     phase,
     sessionId,
@@ -302,8 +325,9 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     }
   }, [phase, current, moneyBridgeSeen]);
 
-  // First-party question_viewed (id only — never answer values).
+  // First-party question_viewed (id only — never answer values). Skip in demo.
   useEffect(() => {
+    if (isDemo) return;
     if (phase !== "questions" || !current) return;
     trackAssessmentFunnelEvent("question_viewed", {
       dedupeKey: `ret_view:${sessionId}:${current.id}`,
@@ -312,6 +336,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
       question_id: current.id,
     });
   }, [
+    isDemo,
     phase,
     current?.id,
     sessionId,
@@ -320,6 +345,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   ]);
 
   async function patchSession(body: Record<string, unknown>) {
+    if (isDemo) return;
     if (!sessionId || !resumeToken) return;
     try {
       const res = await fetch("/api/public/assessment-session", {
@@ -340,6 +366,21 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   }
 
   async function startAssessment(options?: { scrollIntoView?: boolean }) {
+    if (isDemo) {
+      setError(null);
+      setSessionReady(true);
+      setPhase("questions");
+      if (props.embedded && options?.scrollIntoView !== false) {
+        const el = document.getElementById("retirement-quiz");
+        if (el) {
+          const headerOffset = 96;
+          const top =
+            el.getBoundingClientRect().top + window.scrollY - headerOffset;
+          window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+        }
+      }
+      return;
+    }
     // Never advance without a durable (or mode-valid) session — no silent sim path.
     if (!sessionId || !resumeToken || !sessionReady) {
       const ok = await createDurableSession();
@@ -404,20 +445,28 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     const stageKey = stage as Parameters<typeof engine.isStageComplete>[0];
     const wasComplete = engine.isStageComplete(stageKey, answers);
     const nowComplete = engine.isStageComplete(stageKey, next);
-    await patchSession({
-      action: "answer",
-      questionId,
-      value,
-      stage: !wasComplete && nowComplete ? stage : null,
-    });
-    trackAssessmentFunnelEvent("question_answered", {
-      dedupeKey: `ret_q:${sessionId}:${questionId}`,
-      organization_slug: props.organizationSlug,
-      campaign_slug: props.campaignSlug,
-      question_id: questionId,
-    });
+    if (!isDemo) {
+      await patchSession({
+        action: "answer",
+        questionId,
+        value,
+        stage: !wasComplete && nowComplete ? stage : null,
+      });
+      trackAssessmentFunnelEvent("question_answered", {
+        dedupeKey: `ret_q:${sessionId}:${questionId}`,
+        organization_slug: props.organizationSlug,
+        campaign_slug: props.campaignSlug,
+        question_id: questionId,
+      });
+    }
     const following = engine.nextQuestion(next);
     if (!following) {
+      if (isDemo) {
+        setProfile(engine.consumerProfile(next));
+        setNextStepChoice("consultation");
+        setPhase("schedule");
+        return;
+      }
       setPhase("contact");
       await patchSession({ action: "contact_started" });
       trackAssessmentFunnelEvent("assessment_completed", {
@@ -480,8 +529,12 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   }
 
   function goBack() {
-    if (phase === "schedule" || phase === "callback") {
-      setPhase("next_step");
+    if (phase === "callback") {
+      setPhase("schedule");
+      return;
+    }
+    if (phase === "schedule") {
+      setPhase(isDemo ? "questions" : "contact");
       return;
     }
     if (phase === "next_step") {
@@ -592,8 +645,9 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
           campaign_slug: props.campaignSlug,
         });
       }
-      // Q20 — three-option next step (consultation / callback / resources).
-      setPhase("next_step");
+      // Q25 — calendar-first scheduler; callback / resources remain secondary.
+      setNextStepChoice("consultation");
+      setPhase("schedule");
       try {
         sessionStorage.removeItem(
           storageKey(props.organizationSlug, props.campaignSlug),
@@ -726,7 +780,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
                   : phase === "next_step" ||
                       phase === "callback" ||
                       phase === "schedule"
-                    ? "QUESTION 20"
+                    ? "QUESTION 25"
                     : phase === "bridge_money"
                       ? "YOUR MONEY"
                       : phase === "questions"
@@ -1097,20 +1151,43 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
                 "/assessment/retirement/confirmation/callback",
               );
             }}
-            onBack={() => setPhase("next_step")}
+            onBack={() => setPhase("schedule")}
           />
         ) : null}
 
-        {phase === "schedule" && sessionId && resumeToken && leadId ? (
+        {phase === "schedule" && (isDemo || (sessionId && resumeToken && leadId)) ? (
           <ConsultationSchedulerStep
-            questionLabel="When would you like to schedule your free consultation?"
+            questionNumber={25}
+            questionLabel="Your next chapter starts here."
+            supportCopy={
+              isDemo
+                ? "Illustrative availability for educational preview only — appointments cannot be reserved here."
+                : "Schedule a free consultation to discuss your retirement goals, explore your options and ask questions."
+            }
+            illustrativeOnly={isDemo}
             organizationSlug={props.organizationSlug}
             campaignSlug={props.campaignSlug}
-            sessionId={sessionId}
-            resumeToken={resumeToken}
-            leadId={leadId}
+            sessionId={sessionId ?? "demo"}
+            resumeToken={resumeToken ?? "demo"}
+            leadId={leadId ?? "demo"}
             preferredContact={preferredContact}
+            onSelectCallback={
+              isDemo
+                ? undefined
+                : () => {
+                    setNextStepChoice("callback");
+                    setPhase("callback");
+                  }
+            }
+            onSelectResources={async () => {
+              setNextStepChoice("resources");
+              if (!isDemo) await recordNextStep("resources");
+              window.location.assign(
+                isDemo ? "/resources" : "/assessment/retirement/confirmation/resources",
+              );
+            }}
             onBooked={async (result) => {
+              if (isDemo) return;
               setAppointmentRequested(true);
               setAppointmentConfirmed(result.confirmed);
               setIcsPath(result.icsPath);
@@ -1161,6 +1238,10 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
               );
             }}
             onSkip={async (message) => {
+              if (isDemo) {
+                window.location.assign("/resources");
+                return;
+              }
               setAppointmentRequested(false);
               setAppointmentConfirmedMessage(message);
               await recordNextStep("consultation");
@@ -1182,6 +1263,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
               );
             }}
             onFallbackRequest={async (input) => {
+              if (isDemo) return;
               await submitAppointmentPreference(input);
               await recordNextStep("consultation");
               try {
@@ -1469,7 +1551,7 @@ function NextStepSelection(props: {
   return (
     <section className="rounded-[16px] border border-[var(--altus-border)] bg-white p-6 shadow-[var(--altus-shadow)] md:p-8">
       <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
-        QUESTION 20
+        QUESTION 25
       </p>
       <h2 className="mt-2 text-xl font-bold text-[var(--altus-text)] md:text-2xl">
         How would you like to take the next step?
@@ -1608,13 +1690,18 @@ function CallbackPreferenceStep(props: {
 }
 
 function ConsultationSchedulerStep(props: {
+  questionNumber?: number;
   questionLabel: string;
+  supportCopy?: string;
+  illustrativeOnly?: boolean;
   organizationSlug: string;
   campaignSlug: string;
   sessionId: string;
   resumeToken: string;
   leadId: string;
   preferredContact: string;
+  onSelectCallback?: () => void;
+  onSelectResources?: () => void | Promise<void>;
   onBooked: (result: {
     icsPath: string | null;
     label: string;
@@ -1648,10 +1735,38 @@ function ConsultationSchedulerStep(props: {
     [slots, selectedDate],
   );
 
+  function buildIllustrativeSlots(nextDuration: 30 | 60, zone: string) {
+    const out: Array<{ date: string; time: string; timeZone: string; label: string }> =
+      [];
+    const base = new Date();
+    for (let d = 1; d <= 5; d++) {
+      const day = new Date(base);
+      day.setDate(base.getDate() + d);
+      if (day.getDay() === 0 || day.getDay() === 6) continue;
+      const date = day.toISOString().slice(0, 10);
+      for (const time of ["10:00", "14:00"] as const) {
+        out.push({
+          date,
+          time,
+          timeZone: zone,
+          label: `Illustrative · ${date} ${time} (${nextDuration} min)`,
+        });
+      }
+    }
+    return out;
+  }
+
   async function loadSlots(nextDuration: 30 | 60, zone: string) {
     setBusy(true);
     setError(null);
     try {
+      if (props.illustrativeOnly) {
+        const nextSlots = buildIllustrativeSlots(nextDuration, zone);
+        setSlots(nextSlots);
+        setSelectedDate("");
+        setSelectedTime("");
+        return;
+      }
       const res = await fetch(
         `/api/public/appointment-slots?durationMinutes=${nextDuration}&timeZone=${encodeURIComponent(zone)}`,
       );
@@ -1680,6 +1795,12 @@ function ConsultationSchedulerStep(props: {
   }, []);
 
   async function confirmBooking() {
+    if (props.illustrativeOnly) {
+      setError(
+        "This is an educational preview. Appointments cannot be reserved here. Continue with educational resources below.",
+      );
+      return;
+    }
     if (!selectedDate || !selectedTime) {
       setError("Select both a date and an available time to confirm.");
       return;
@@ -1754,15 +1875,25 @@ function ConsultationSchedulerStep(props: {
       className="rounded-[16px] border border-[var(--altus-border)] bg-white p-6 shadow-[var(--altus-shadow)] md:p-8"
     >
       <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
-        QUESTION 20
+        QUESTION {props.questionNumber ?? 25}
+        {props.illustrativeOnly ? " · EDUCATIONAL PREVIEW" : ""}
       </p>
       <h2 className="mt-2 text-xl font-bold text-[var(--altus-text)] md:text-2xl">
         {props.questionLabel}
       </h2>
       <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
-        Default duration 30 minutes (configurable). Times shown use verified
-        availability — unavailable slots are omitted. Not automatic iCloud sync.
+        {props.supportCopy ??
+          "Schedule a free consultation to discuss your retirement goals, explore your options and ask questions."}
       </p>
+      {props.illustrativeOnly ? (
+        <p
+          className="mt-3 rounded-[10px] border border-[var(--altus-border)] bg-[var(--altus-soft)] px-3 py-2 text-sm text-[var(--altus-text)]"
+          role="status"
+        >
+          Times below are illustrative samples for education only — not real
+          availability and not bookable.
+        </p>
+      ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2">
         {([30, 60] as const).map((mins) => (
@@ -1874,27 +2005,40 @@ function ConsultationSchedulerStep(props: {
       <div className="mt-6 flex flex-wrap gap-3">
         <button
           type="button"
-          disabled={busy || !selectedDate || !selectedTime}
+          disabled={
+            busy ||
+            props.illustrativeOnly ||
+            !selectedDate ||
+            !selectedTime
+          }
           onClick={() => void confirmBooking()}
           className="min-h-12 rounded-md bg-[var(--altus-blue)] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {busy ? "Confirming…" : "Confirm My Consultation"}
+          {busy
+            ? "Confirming…"
+            : props.illustrativeOnly
+              ? "Preview only — not bookable"
+              : "Confirm My Free Consultation"}
         </button>
         <button
           type="button"
           disabled={busy}
           onClick={() =>
             props.onSkip(
-              "No appointment confirmed. Educational follow-up only — an agent may contact you based on your consent preferences.",
+              props.illustrativeOnly
+                ? "Educational preview complete — continue with resources."
+                : "No appointment confirmed. Educational follow-up only — an agent may contact you based on your consent preferences.",
             )
           }
           className="min-h-12 rounded-md border border-[var(--altus-border)] px-5 py-3 text-sm font-semibold"
         >
-          Continue without booking
+          {props.illustrativeOnly
+            ? "Continue with educational resources"
+            : "Continue without booking"}
         </button>
       </div>
 
-      {slots.length === 0 ? (
+      {!props.illustrativeOnly && slots.length === 0 ? (
         <div className="mt-6 rounded-[12px] border border-[var(--altus-border)] bg-[var(--altus-soft)] p-4">
           <p className="text-sm font-semibold text-[var(--altus-text)]">
             Prefer a different time?
@@ -1917,6 +2061,40 @@ function ConsultationSchedulerStep(props: {
           >
             Submit preference request
           </button>
+        </div>
+      ) : null}
+
+      {props.onSelectCallback || props.onSelectResources ? (
+        <div className="mt-8 border-t border-[var(--altus-border)] pt-6">
+          <p className="text-sm font-semibold text-[var(--altus-text)]">
+            Other ways to continue
+          </p>
+          <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
+            Scheduling is recommended. You can also request a callback or
+            continue with educational resources only.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            {props.onSelectCallback ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={props.onSelectCallback}
+                className="min-h-11 rounded-md border border-[var(--altus-border)] px-4 text-sm font-semibold"
+              >
+                Prefer a callback instead
+              </button>
+            ) : null}
+            {props.onSelectResources ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void props.onSelectResources?.()}
+                className="min-h-11 rounded-md border border-[var(--altus-border)] px-4 text-sm font-semibold"
+              >
+                Educational resources only
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </section>

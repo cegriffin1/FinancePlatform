@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { DurableProspectService } from "@/application/growth/DurableProspectService";
-import { persistPreferredAppointmentRequest } from "@/application/growth/appointmentRequestService";
+import {
+  cancelPreferredAppointmentRequest,
+  persistPreferredAppointmentRequest,
+} from "@/application/growth/appointmentRequestService";
 import { getSimStore } from "@/application/growth/simulationStore";
 import { validateAppointmentPreference } from "@/domain/appointments/preferredRequest";
 import { isSupabaseDataMode } from "@/lib/dataMode";
@@ -18,7 +21,10 @@ const bodySchema = z.object({
   preferredDate: z.string().min(8).max(10),
   preferredTime: z.string().min(4).max(5),
   timeZone: z.string().min(3).max(64),
+  durationMinutes: z.union([z.literal(30), z.literal(60)]).optional().default(30),
   preferredContact: z.string().min(1).max(32).optional(),
+  /** cancel | reschedule — default create/request */
+  action: z.enum(["request", "cancel", "reschedule"]).optional().default("request"),
 });
 
 export async function POST(request: Request) {
@@ -53,10 +59,31 @@ export async function POST(request: Request) {
       );
     }
 
+    if (parsed.action === "cancel") {
+      const cancelled = await cancelPreferredAppointmentRequest({
+        leadId: parsed.leadId,
+        organizationId: session.organization_id,
+      });
+      if (!cancelled.ok) {
+        return NextResponse.json(
+          { error: cancelled.error, code: cancelled.code },
+          { status: cancelled.code === "NOT_FOUND" ? 404 : 503 },
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        status: "cancelled",
+        appointmentRequestId: cancelled.appointmentId,
+        confirmed: false,
+        message: "Appointment request cancelled.",
+      });
+    }
+
     const validated = validateAppointmentPreference({
       preferredDate: parsed.preferredDate,
       preferredTime: parsed.preferredTime,
       timeZone: parsed.timeZone,
+      durationMinutes: parsed.durationMinutes,
     });
     if (!validated.ok) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
@@ -127,15 +154,30 @@ export async function POST(request: Request) {
       );
     }
 
+    if (parsed.action === "reschedule") {
+      await cancelPreferredAppointmentRequest({
+        leadId: parsed.leadId,
+        organizationId: session.organization_id,
+      });
+    }
+
     const result = await persistPreferredAppointmentRequest({
       lead,
       preference: validated.value,
       preferredContactMethod:
         parsed.preferredContact || lead.preferred_contact || "Phone",
+      sourceAttribution: {
+        utm_source: session.attribution?.utm_source ?? null,
+        utm_medium: session.attribution?.utm_medium ?? null,
+        utm_campaign: session.attribution?.utm_campaign ?? null,
+        utm_content: session.attribution?.utm_content ?? null,
+        source_channel: session.attribution?.source_channel ?? null,
+      },
     });
 
     if (!result.ok) {
-      const status = result.code === "DUPLICATE" ? 409 : 503;
+      const status =
+        result.code === "DUPLICATE" || result.code === "SLOT_TAKEN" ? 409 : 503;
       return NextResponse.json(
         { error: result.error, code: result.code },
         { status },
@@ -148,8 +190,12 @@ export async function POST(request: Request) {
       appointmentRequestId: result.appointmentId,
       status: "requested",
       confirmed: false,
+      durationMinutes: validated.value.durationMinutes,
+      startsAtIso: validated.value.preferredAtIso,
+      timeZone: validated.value.timeZone,
+      icsPath: `/api/public/appointment-ics?appointmentId=${encodeURIComponent(result.appointmentId)}&sessionId=${encodeURIComponent(parsed.sessionId)}&resumeToken=${encodeURIComponent(parsed.resumeToken)}`,
       message:
-        "Preference received. This is a request only — not a confirmed appointment.",
+        "Preference received. Download the .ics invite for Apple Calendar — this is not an iCloud sync.",
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid request";

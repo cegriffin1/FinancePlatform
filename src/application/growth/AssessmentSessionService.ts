@@ -167,7 +167,10 @@ export class AssessmentSessionService {
     const previous = session.answers[questionId];
     let nextAnswers = { ...session.answers, [questionId]: value };
     if (questionId === "primary_objective") {
-      nextAnswers = pruneStaleBranchAnswers(nextAnswers);
+      nextAnswers = pruneStaleBranchAnswers(
+        nextAnswers,
+        session.assessment_definition_id,
+      );
     }
     session.answers = nextAnswers;
     session.last_completed_question = questionId;
@@ -190,7 +193,7 @@ export class AssessmentSessionService {
           ? "BOTH"
           : value === "INCOME"
             ? "INCOME"
-            : value === "GROW" || value === "PROTECT"
+            : value === "GROW" || value === "PROTECT" || value === "LEGACY"
               ? "ACCUMULATION"
               : value;
       this.track(sessionId, "branch_selected", { branch: session.branch });

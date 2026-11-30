@@ -21,7 +21,19 @@ import { logAltusError } from "@/lib/observability";
 
 export type AppointmentRequestResult =
   | { ok: true; appointmentId: string; duplicate: boolean }
-  | { ok: false; error: string; code: "DUPLICATE" | "NOT_FOUND" | "PERSISTENCE_ERROR" };
+  | {
+      ok: false;
+      error: string;
+      code: "DUPLICATE" | "NOT_FOUND" | "PERSISTENCE_ERROR" | "SLOT_TAKEN";
+    };
+
+export type AppointmentSourceAttribution = {
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
+  utm_content?: string | null;
+  source_channel?: string | null;
+};
 
 /** Process-local serialized locks per lead id (sim + single-instance). */
 const leadLocks = new Map<string, Promise<void>>();
@@ -51,22 +63,93 @@ export async function persistPreferredAppointmentRequest(input: {
   lead: SimLead;
   preference: ValidatedAppointmentPreference;
   preferredContactMethod: string;
+  sourceAttribution?: AppointmentSourceAttribution;
 }): Promise<AppointmentRequestResult> {
   return withLeadLock(input.lead.id, () =>
     persistPreferredAppointmentRequestUnlocked(input),
   );
 }
 
+export async function cancelPreferredAppointmentRequest(input: {
+  leadId: string;
+  organizationId: string;
+}): Promise<
+  | { ok: true; appointmentId: string }
+  | { ok: false; error: string; code: "NOT_FOUND" | "PERSISTENCE_ERROR" }
+> {
+  return withLeadLock(input.leadId, async () => {
+    if (isSupabaseDataMode()) {
+      try {
+        const supabase = createSupabaseServiceClient();
+        const { data: existing } = await supabase
+          .from("lead_appointments")
+          .select("id")
+          .eq("lead_id", input.leadId)
+          .eq("organization_id", input.organizationId)
+          .eq("status", APPOINTMENT_REQUEST_STATUS)
+          .limit(1)
+          .maybeSingle();
+        if (!existing?.id) {
+          return { ok: false, error: "No open appointment request.", code: "NOT_FOUND" };
+        }
+        const { error } = await supabase
+          .from("lead_appointments")
+          .update({
+            status: "cancelled",
+            notes: "CANCELLED_BY_CONSUMER",
+          })
+          .eq("id", existing.id);
+        if (error) {
+          return {
+            ok: false,
+            error: "Unable to cancel appointment request.",
+            code: "PERSISTENCE_ERROR",
+          };
+        }
+        return { ok: true, appointmentId: existing.id as string };
+      } catch {
+        return {
+          ok: false,
+          error: "Unable to cancel appointment request.",
+          code: "PERSISTENCE_ERROR",
+        };
+      }
+    }
+    const store = getSimStore();
+    const hit = store.appointments.find(
+      (a) =>
+        a.lead_id === input.leadId && a.status === APPOINTMENT_REQUEST_STATUS,
+    );
+    if (!hit) {
+      return { ok: false, error: "No open appointment request.", code: "NOT_FOUND" };
+    }
+    hit.status = "cancelled";
+    return { ok: true, appointmentId: hit.id };
+  });
+}
+
 async function persistPreferredAppointmentRequestUnlocked(input: {
   lead: SimLead;
   preference: ValidatedAppointmentPreference;
   preferredContactMethod: string;
+  sourceAttribution?: AppointmentSourceAttribution;
 }): Promise<AppointmentRequestResult> {
   const orgId =
     input.lead.organization_id ?? input.lead.assigned_organization_id;
   if (!orgId) {
     return { ok: false, error: "Lead is missing organization scope.", code: "PERSISTENCE_ERROR" };
   }
+
+  const attrNote = input.sourceAttribution
+    ? [
+        `utm_source=${input.sourceAttribution.utm_source ?? ""}`,
+        `utm_medium=${input.sourceAttribution.utm_medium ?? ""}`,
+        `utm_campaign=${input.sourceAttribution.utm_campaign ?? ""}`,
+        `utm_content=${input.sourceAttribution.utm_content ?? ""}`,
+        `source_channel=${input.sourceAttribution.source_channel ?? ""}`,
+      ].join("; ")
+    : "";
+  const notes = [input.preference.notes, attrNote].filter(Boolean).join("; ");
 
   const existingSim = (input.lead.appointments ?? []).find(
     (a) => a.status === APPOINTMENT_REQUEST_STATUS,
@@ -98,6 +181,23 @@ async function persistPreferredAppointmentRequestUnlocked(input: {
         return { ok: true, appointmentId: existing.id as string, duplicate: true };
       }
 
+      // Org-level double-booking prevention for the same start instant.
+      const { data: slotHit } = await supabase
+        .from("lead_appointments")
+        .select("id,status")
+        .eq("organization_id", orgId)
+        .eq("scheduled_at", input.preference.preferredAtIso)
+        .in("status", [APPOINTMENT_REQUEST_STATUS, "confirmed"])
+        .limit(1)
+        .maybeSingle();
+      if (slotHit?.id) {
+        return {
+          ok: false,
+          error: "That consultation window is no longer available.",
+          code: "SLOT_TAKEN",
+        };
+      }
+
       const id = randomUUID();
       const { error } = await supabase.from("lead_appointments").insert({
         id,
@@ -109,7 +209,7 @@ async function persistPreferredAppointmentRequestUnlocked(input: {
         preferred_contact_method: input.preferredContactMethod,
         preferred_time_zone: input.preference.timeZone,
         is_preference_only: true,
-        notes: input.preference.notes,
+        notes,
         status: APPOINTMENT_REQUEST_STATUS,
         created_by: null,
       });
@@ -164,7 +264,7 @@ async function persistPreferredAppointmentRequestUnlocked(input: {
         agent_name: APPOINTMENT_REQUEST_AGENT_PLACEHOLDER,
         scheduled_at: input.preference.preferredAtIso,
         preferred_contact_method: input.preferredContactMethod,
-        notes: input.preference.notes,
+        notes,
         status: APPOINTMENT_REQUEST_STATUS,
         created_by: null,
         created_at: new Date().toISOString(),
@@ -191,7 +291,7 @@ async function persistPreferredAppointmentRequestUnlocked(input: {
     agent_name: APPOINTMENT_REQUEST_AGENT_PLACEHOLDER,
     scheduled_at: input.preference.preferredAtIso,
     preferred_contact_method: input.preferredContactMethod,
-    notes: input.preference.notes,
+    notes,
     status: APPOINTMENT_REQUEST_STATUS,
     created_by: null,
     created_at: new Date().toISOString(),

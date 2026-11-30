@@ -16,7 +16,7 @@ describe("florida life insurance consultation template", () => {
     );
     expect(
       resolveQualificationTemplateKey("Retirement", undefined),
-    ).toBe("retirement-opportunity-v1");
+    ).toBe("retirement-opportunity-v3");
     expect(
       resolveQualificationTemplateKey("Business", "custom-key"),
     ).toBe("custom-key");

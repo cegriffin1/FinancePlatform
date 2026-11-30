@@ -8,7 +8,6 @@ import { HighwaterFeaturedResources } from "@/components/highwater/HighwaterFeat
 import { HighwaterFinalCta } from "@/components/highwater/HighwaterFinalCta";
 import { HighwaterHeroCtas } from "@/components/highwater/HighwaterHeroCtas";
 import { HighwaterHeroSlideshow } from "@/components/highwater/HighwaterHeroSlideshow";
-import { HighwaterJourney } from "@/components/highwater/HighwaterJourney";
 import { HighwaterMobileStickyCta } from "@/components/highwater/HighwaterMobileStickyCta";
 import { HighwaterPriorities } from "@/components/highwater/HighwaterPriorities";
 import { HighwaterRetirementCalculator } from "@/components/highwater/HighwaterRetirementCalculator";
@@ -59,8 +58,6 @@ export function HighwaterHomePage() {
       <HighwaterEmbeddedAssessment />
 
       <HighwaterPriorities />
-
-      <HighwaterJourney />
 
       <HighwaterRetirementCalculator />
 

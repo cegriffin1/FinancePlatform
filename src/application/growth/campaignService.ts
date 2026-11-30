@@ -212,9 +212,9 @@ export function ensureDirectRetirementCampaign(): SimCampaign {
       existing.status = "active_simulation";
       existing.launched_at = existing.launched_at ?? new Date().toISOString();
     }
-    // Stamp active v2 keys without rewriting historical durable responses.
-    existing.qualification_template_key = "retirement-opportunity-v2";
-    existing.assessment_template_key = "retirement-opportunity-v2";
+    // Stamp active v3 keys without rewriting historical durable responses.
+    existing.qualification_template_key = "retirement-opportunity-v3";
+    existing.assessment_template_key = "retirement-opportunity-v3";
     existing.strategy = "Retirement";
     existing.branding = {
       ...existing.branding,
@@ -248,12 +248,12 @@ export function ensureDirectRetirementCampaign(): SimCampaign {
       thank_you_message:
         "Thanks — your retirement profile is ready. A licensed professional can follow up when you choose.",
     },
-    qualification_template_key: "retirement-opportunity-v2",
-    assessment_template_key: "retirement-opportunity-v2",
+    qualification_template_key: "retirement-opportunity-v3",
+    assessment_template_key: "retirement-opportunity-v3",
     distribution_config: { method: "priority_tier", preferPremierForPriority: true },
-    landing_headline: "Build Your Retirement Profile",
+    landing_headline: "Your next chapter starts here.",
     landing_support:
-      "Answer a few questions about your retirement, financial priorities and goals.",
+      "Explore your retirement priorities, financial goals and future plans with our free educational retirement assessment.",
   });
   // Force stable slug for the direct assessment entry
   campaign.slug = DIRECT_RETIREMENT_CAMPAIGN_SLUG;

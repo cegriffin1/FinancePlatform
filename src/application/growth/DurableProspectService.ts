@@ -96,7 +96,10 @@ export class DurableProspectService {
         const { pruneStaleBranchAnswers } = await import(
           "@/application/retirement/pruneStaleBranchAnswers"
         );
-        nextAnswers = pruneStaleBranchAnswers(nextAnswers);
+        nextAnswers = pruneStaleBranchAnswers(
+          nextAnswers,
+          session.assessment_definition_id,
+        );
       }
       session.answers = nextAnswers;
       session.last_completed_question = questionId;

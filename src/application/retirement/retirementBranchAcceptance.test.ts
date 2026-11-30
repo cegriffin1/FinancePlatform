@@ -6,18 +6,19 @@ import { ensureDirectRetirementCampaign } from "@/application/growth/campaignSer
 import { RetirementAssessmentEngine } from "@/application/retirement/RetirementAssessmentEngine";
 import { pruneStaleBranchAnswers } from "@/application/retirement/pruneStaleBranchAnswers";
 import { ACTIVE_RETIREMENT_ASSESSMENT } from "@/application/retirement/assessmentDefinition";
+import { V3_BRANCH_MATRIX } from "@/application/retirement/retirementOpportunityV3";
 
 const OBJECTIVES = ["GROW", "INCOME", "PROTECT", "BALANCE", "LEGACY"] as const;
 
 const CORE: Record<string, string> = {
-  state: "FL",
   age_range: "60–64",
+  state: "FL",
   employment: "Working",
   retirement_timing: "Within 2 years",
   marital_status: "Married",
-  total_retirement_assets: "$500K–$749K",
-  repositionable_assets: "$500K–$749K",
-  asset_location: "IRA|Brokerage",
+  total_retirement_assets: "$500,000–$749,999",
+  repositionable_assets: "$500,000–$749,999",
+  asset_location: "IRA|Brokerage account",
   employer_assets: "Former employer",
   existing_annuity: "None",
   liquidity_timeline: "1–3 years",
@@ -25,39 +26,51 @@ const CORE: Record<string, string> = {
 
 const BRANCH_FILL: Record<(typeof OBJECTIVES)[number], Record<string, string>> = {
   GROW: {
-    principal_protection: "Very important",
-    growth_participation: "Meaningful participation",
-    market_drop_concern: "Moderately concerned",
-    risk_growth_preference: "Balanced",
+    principal_protection: "8",
+    growth_participation: "7",
+    market_drop_concern: "Somewhat concerned",
+    risk_growth_preference: "B",
   },
   PROTECT: {
-    principal_protection: "Extremely important",
-    growth_participation: "Limited",
-    market_drop_concern: "Very concerned",
-    risk_growth_preference: "Conservative",
+    principal_protection: "10",
+    growth_participation: "3",
+    market_drop_concern: "Extremely concerned",
+    risk_growth_preference: "C",
   },
   INCOME: {
     income_start: "Within 1 year",
-    desired_monthly_income: "$5,000–$7,500",
+    desired_monthly_income: "$5,000–under $7,500",
     lifetime_income_importance: "9",
     existing_guaranteed_income: "Neither",
   },
   BALANCE: {
-    principal_protection: "Important",
-    growth_participation: "Some participation",
-    income_start: "Within 2 years",
+    principal_protection: "7",
+    growth_participation: "6",
+    income_start: "1–3 years",
+    desired_monthly_income: "$5,000–under $7,500",
     lifetime_income_importance: "8",
+    existing_guaranteed_income: "Pension",
   },
-  LEGACY: {},
+  LEGACY: {
+    principal_protection: "8",
+    growth_participation: "5",
+    market_drop_concern: "Very concerned",
+    risk_growth_preference: "C",
+  },
 };
 
 const PRIORITIES = {
   inflation_concern: "7",
   liquidity_importance: "6",
   legacy_importance: "8",
+  healthcare_concern: "6",
+  carrier_strength_importance: "8",
+  advisor_team_importance: "7",
+  current_advisor: "Not currently",
+  decision_timeline: "Within 30 days",
 };
 
-describe("retirement branch acceptance → CRM", () => {
+describe("retirement branch acceptance → CRM (v3)", () => {
   beforeEach(() => {
     resetSimStore();
     vi.stubEnv("ALTUS_DATA_MODE", "simulation");
@@ -69,9 +82,9 @@ describe("retirement branch acceptance → CRM", () => {
     "persists full %s path with version, consent, attribution",
     async (objective) => {
       const campaign = ensureDirectRetirementCampaign();
-      expect(campaign.assessment_template_key).toBe("retirement-opportunity-v2");
+      expect(campaign.assessment_template_key).toBe("retirement-opportunity-v3");
       expect(campaign.qualification_template_key).toBe(
-        "retirement-opportunity-v2",
+        "retirement-opportunity-v3",
       );
 
       const engine = new RetirementAssessmentEngine();
@@ -85,10 +98,10 @@ describe("retirement branch acceptance → CRM", () => {
       };
 
       const pathIds = engine.getOrderedQuestions(answers).map((q) => q.id);
-      for (const id of Object.keys(BRANCH_FILL[objective])) {
+      const matrix = V3_BRANCH_MATRIX[objective];
+      for (const id of [...matrix.accumulation, ...matrix.income]) {
         expect(pathIds).toContain(id);
       }
-      // Stale other-branch keys must not remain if accidentally present
       const pruned = pruneStaleBranchAnswers(answers);
       for (const id of Object.keys(BRANCH_FILL[objective])) {
         expect(pruned[id]).toBeDefined();
@@ -101,7 +114,7 @@ describe("retirement branch acceptance → CRM", () => {
       }
       if (objective === "LEGACY") {
         expect(pruned.income_start).toBeUndefined();
-        expect(pruned.principal_protection).toBeUndefined();
+        expect(pruned.principal_protection).toBeDefined();
       }
 
       const svc = new AssessmentSessionService();
@@ -119,10 +132,7 @@ describe("retirement branch acceptance → CRM", () => {
       });
       svc.markStarted(session.id);
       for (const [qid, value] of Object.entries(pruned)) {
-        if (
-          qid === "quiz_version" ||
-          qid === "assessment_definition_id"
-        ) {
+        if (qid === "quiz_version" || qid === "assessment_definition_id") {
           continue;
         }
         svc.persistAnswer(session.id, qid, value);
@@ -159,30 +169,33 @@ describe("retirement branch acceptance → CRM", () => {
       expect(result.duplicate).toBe(false);
       const lead = result.lead;
       expect(lead.assessment_answers.primary_objective).toBe(objective);
-      expect(lead.assessment_answers.quiz_version).toBe("v2");
+      expect(lead.assessment_answers.quiz_version).toBe("v3");
       expect(lead.assessment_answers.assessment_definition_id).toBe(
-        "retirement-opportunity-v2",
+        "retirement-opportunity-v3",
       );
       expect(lead.assessment_answers.state).toBe("FL");
       expect(lead.assessment_answers.total_retirement_assets).toBe(
-        "$500K–$749K",
+        "$500,000–$749,999",
       );
       expect(lead.consent).toBe(true);
       expect(lead.attribution.utm_source).toBe("google");
       expect(lead.attribution.utm_medium).toBe("organic");
       expect(lead.campaign_id).toBe(campaign.id);
-      // Platform direct campaign may hold org on campaign; lead org binds via campaign.
       expect(
         lead.organization_id ??
           lead.assigned_organization_id ??
           campaign.organization_id,
       ).toBeTruthy();
-      expect(lead.assessment_template_version || lead.assessment_answers.quiz_version).toBeTruthy();
+      expect(
+        lead.assessment_template_version || lead.assessment_answers.quiz_version,
+      ).toBeTruthy();
 
       for (const [k, v] of Object.entries(BRANCH_FILL[objective])) {
         expect(lead.assessment_answers[k]).toBe(v);
       }
       expect(lead.assessment_answers.inflation_concern).toBe("7");
+      expect(lead.assessment_answers.healthcare_concern).toBe("6");
+      expect(lead.assessment_answers.decision_timeline).toBe("Within 30 days");
     },
   );
 
@@ -198,7 +211,11 @@ describe("retirement branch acceptance → CRM", () => {
     });
     svc.persistAnswer(session.id, "primary_objective", "INCOME", "YOUR_GOAL");
     svc.persistAnswer(session.id, "income_start", "Immediately");
-    svc.persistAnswer(session.id, "desired_monthly_income", "$3,000–$4,999");
+    svc.persistAnswer(
+      session.id,
+      "desired_monthly_income",
+      "$5,000–under $7,500",
+    );
     svc.persistAnswer(session.id, "primary_objective", "GROW", "YOUR_GOAL");
 
     const resumed = svc.getAuthorized(session.id, session.resume_token);
@@ -228,8 +245,8 @@ describe("retirement branch acceptance → CRM", () => {
       primary_objective: "INCOME",
       ...BRANCH_FILL.INCOME,
       ...PRIORITIES,
-      quiz_version: "v2",
-      assessment_definition_id: "retirement-opportunity-v2",
+      quiz_version: "v3",
+      assessment_definition_id: "retirement-opportunity-v3",
     };
     for (const [k, v] of Object.entries(answers)) {
       if (k.startsWith("quiz_") || k.startsWith("assessment_")) continue;
@@ -266,7 +283,6 @@ describe("retirement branch acceptance → CRM", () => {
     const store = getSimStore();
     expect(store.leads.some((l) => l.id === lead.id)).toBe(true);
 
-    // Agent-facing groups (mirror CRM UI sections)
     const personal = {
       state: lead.assessment_answers.state,
       age_range: lead.assessment_answers.age_range,
@@ -290,16 +306,18 @@ describe("retirement branch acceptance → CRM", () => {
       inflation_concern: lead.assessment_answers.inflation_concern,
       liquidity_importance: lead.assessment_answers.liquidity_importance,
       legacy_importance: lead.assessment_answers.legacy_importance,
+      healthcare_concern: lead.assessment_answers.healthcare_concern,
     };
 
     expect(personal.state).toBe("FL");
-    expect(financial.repositionable_assets).toBe("$500K–$749K");
+    expect(financial.repositionable_assets).toBe("$500,000–$749,999");
     expect(objectives.primary_objective).toBe("INCOME");
     expect(priorities.inflation_concern).toBe("7");
+    expect(priorities.healthcare_concern).toBe("6");
     expect(lead.consent).toBe(true);
     expect(lead.attribution.utm_campaign).toBe("fl-retire");
     expect(lead.assessment_answers.assessment_definition_id).toBe(
-      "retirement-opportunity-v2",
+      "retirement-opportunity-v3",
     );
   });
 });

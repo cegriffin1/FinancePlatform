@@ -103,9 +103,10 @@ export function HighwaterPriorities() {
 
   return (
     <section
-      className="mx-auto max-w-[1180px] px-5 py-16 md:py-24"
+      className="border-b border-[var(--hw-border)]/60 bg-[color-mix(in_srgb,var(--hw-ivory)_40%,white)]"
       aria-labelledby={`${baseId}-heading`}
     >
+      <div className="mx-auto max-w-[1180px] px-5 py-16 md:py-20">
       <p className="hw-label">Priorities</p>
       <h2
         id={`${baseId}-heading`}
@@ -173,6 +174,7 @@ export function HighwaterPriorities() {
             </article>
           );
         })}
+      </div>
       </div>
     </section>
   );

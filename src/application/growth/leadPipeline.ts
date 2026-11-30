@@ -28,8 +28,16 @@ import {
   PUBLIC_CONSENT_VERSION,
   buildHighwaterConsentEvidence,
   buildHighwaterConsentTextPresented,
+  buildLifeInsuranceConsentEvidence,
+  buildLifeInsuranceConsentTextPresented,
+  buildRetirementAnnuityConsentEvidence,
+  buildRetirementAnnuityConsentTextPresented,
+  RETIREMENT_ANNUITY_CONSULTATION_CONSENT_VERSION,
   serializeConsentEvidenceForStorage,
+  LIFE_INSURANCE_CONSULTATION_CONSENT_VERSION,
 } from "@/domain/compliance/consent";
+import { isLifeInsuranceTemplateKey } from "@/application/life-insurance/assessmentDefinition";
+import { isRetirementAnnuityTemplateKey } from "@/application/retirement/annuityConsultationDefinition";
 import { defaultCompliance } from "@/domain/types/lead-inventory";
 import { AltusCRMProvider } from "@/infrastructure/providers/AltusCRMProvider";
 import { AssessmentSessionService } from "@/application/growth/AssessmentSessionService";
@@ -56,8 +64,10 @@ export type PublicLeadSubmission = {
     consentEducation?: boolean;
     /** @deprecated Use consentMarketing — treated as marketing opt-in when present. */
     consentContact?: boolean;
-    /** Optional marketing / proactive follow-up. */
+    /** Optional phone/email follow-up about this consultation request. */
     consentMarketing?: boolean;
+    /** Optional transactional SMS (required when preferredContact is SMS/text). */
+    consentSms?: boolean;
     /** Optional advisor matching / data sharing. */
     consentMatchingShare?: boolean;
   };
@@ -68,10 +78,17 @@ export type PublicLeadSubmission = {
     utm_campaign?: string | null;
     utm_content?: string | null;
     utm_term?: string | null;
+    channel?: string | null;
     referrer?: string | null;
     source_channel?: string | null;
     landing_page?: string | null;
     ad_provider?: string | null;
+    gclid?: string | null;
+    gbraid?: string | null;
+    wbraid?: string | null;
+    fbclid?: string | null;
+    li_fat_id?: string | null;
+    altus_click_id?: string | null;
     external_campaign_id?: string | null;
     external_ad_group_id?: string | null;
     external_ad_set_id?: string | null;
@@ -332,14 +349,44 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
           status: "active",
         });
       }
+      const remoteTemplate =
+        (remote as { qualification_template_key?: string | null })
+          .qualification_template_key ??
+        (remote as { assessment_template_key?: string | null })
+          .assessment_template_key ??
+        RETIREMENT_OPPORTUNITY_V1.key;
+      const remoteBranding =
+        remote && typeof (remote as { branding?: unknown }).branding === "object"
+          ? ((remote as { branding: Record<string, unknown> }).branding ?? {})
+          : {};
+      const remoteStatusRaw = String(
+        (remote as { status?: string }).status ?? "published",
+      );
+      const remoteStatus = (
+        remoteStatusRaw === "published" || remoteStatusRaw === "active"
+          ? "active"
+          : remoteStatusRaw === "active_simulation"
+            ? "active_simulation"
+            : remoteStatusRaw === "paused"
+              ? "paused"
+              : remoteStatusRaw === "archived"
+                ? "archived"
+                : remoteStatusRaw === "draft"
+                  ? "draft"
+                  : "paused"
+      ) as SimCampaign["status"];
       if (campaign) {
         campaign.id = String(remote.id);
         campaign.organization_id = orgId;
         campaign.owner_id = orgId;
         campaign.owner_type = ownerType;
-        if (!["active", "active_simulation", "published"].includes(String(campaign.status))) {
-          campaign.status = "active";
-        }
+        campaign.qualification_template_key = remoteTemplate;
+        campaign.assessment_template_key = remoteTemplate;
+        campaign.branding = {
+          ...(campaign.branding ?? {}),
+          ...remoteBranding,
+        };
+        campaign.status = remoteStatus;
       } else {
         const hydrated: SimCampaign = {
           id: String(remote.id),
@@ -349,23 +396,27 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
           name: String(remote.name ?? input.campaignSlug),
           slug: input.campaignSlug,
           organization_slug: input.organizationSlug,
-          status: "active",
-          goal: String(remote.goal ?? "generate_retirement_opportunities"),
-          strategy: "retirement_income",
+          status: remoteStatus,
+          goal: String(remote.goal ?? "generate_leads"),
+          strategy: String(
+            (remote as { strategy?: string }).strategy ?? "Life Insurance",
+          ),
           secondary_strategies: [],
-          channels: ["linkedin"],
-          territories: ["FL", "TX"],
+          channels: ["landing"],
+          territories: ["FL"],
           budget_cents: 0,
           budget_mode: "daily",
           currency: "USD",
           start_date: null,
           end_date: null,
           target_lead_count: null,
-          landing_headline: "Retirement Opportunity Assessment",
-          landing_support: "",
-          assessment_template_key: RETIREMENT_OPPORTUNITY_V1.key,
-          qualification_template_key: RETIREMENT_OPPORTUNITY_V1.key,
-          branding: {},
+          landing_headline: String(
+            remoteBranding.landing_headline ?? "Consultation",
+          ),
+          landing_support: String(remoteBranding.landing_support ?? ""),
+          assessment_template_key: remoteTemplate,
+          qualification_template_key: remoteTemplate,
+          branding: remoteBranding,
           distribution_config: {},
           workflow_status: "active",
           launched_at: null,
@@ -395,8 +446,50 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     throw new Error("Campaign is not accepting leads");
   }
 
+  // Hard bot rejection — do not persist.
+  if (input.honeypot && input.honeypot.trim()) {
+    throw new Error("Submission rejected");
+  }
+  if (input.submissionStartedAt) {
+    const elapsed =
+      Date.now() - new Date(input.submissionStartedAt).getTime();
+    if (Number.isFinite(elapsed) && elapsed < 3_000) {
+      throw new Error("Submission rejected");
+    }
+  }
+
+  const templateKey =
+    campaign.qualification_template_key ??
+    campaign.assessment_template_key ??
+    null;
+  const lifeInsurance = isLifeInsuranceTemplateKey(templateKey);
+  const retirementAnnuity = isRetirementAnnuityTemplateKey(templateKey);
+  const floridaAgencyConsultation = lifeInsurance || retirementAnnuity;
+
+  if (floridaAgencyConsultation) {
+    const state = String(input.contact.state || "").toUpperCase();
+    if (state !== "FL") {
+      throw new Error(
+        "This consultation is currently available for Florida residents only.",
+      );
+    }
+  }
+
+  // Explicit compliance blocks when public launch is open (licensing, consent, privacy).
+  {
+    const { firstComplianceBlock } = await import(
+      "@/infrastructure/security/publicIntakeComplianceGate"
+    );
+    const blocked = firstComplianceBlock({
+      templateKey: templateKey,
+    });
+    if (blocked) {
+      throw new Error(blocked.reason);
+    }
+  }
+
   if (!input.contact.consent) throw new Error("Consent is required");
-  // Highwater v2.1: only education acknowledgment is required; matching/marketing optional.
+  // Education acknowledgment required; matching/marketing optional.
   if (input.contact.consentEducation === false) {
     throw new Error("Educational acknowledgment is required");
   }
@@ -427,9 +520,10 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
       return {
         lead: existing,
         duplicate: true as const,
-        consumerProfile: new RetirementAssessmentEngine().consumerProfile(
-          existing.assessment_answers,
-        ),
+        consumerProfile: new RetirementAssessmentEngine(
+          existing.assessment_answers.assessment_definition_id ??
+            existing.assessment_template_version,
+        ).consumerProfile(existing.assessment_answers),
       };
     }
   }
@@ -437,6 +531,52 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     ...(session?.answers ?? {}),
     ...input.answers,
   };
+
+  // Durable duplicate: same email + org (never log the email).
+  if (isSupabaseDataMode()) {
+    const orgIdForDup =
+      (campaign as { organization_id?: string }).organization_id ??
+      session?.organization_id ??
+      null;
+    if (orgIdForDup) {
+      try {
+        const { createSupabaseServiceClient } = await import(
+          "@/infrastructure/supabase/admin"
+        );
+        const supabase = createSupabaseServiceClient();
+        const { data: dup } = await supabase
+          .from("leads")
+          .select("id, organization_id, campaign_id, assessment_answers")
+          .eq("organization_id", orgIdForDup)
+          .eq("email", input.contact.email.toLowerCase())
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (dup?.id) {
+          const existingLead = {
+            id: dup.id as string,
+            organization_id: dup.organization_id as string,
+            campaign_id: (dup.campaign_id as string) ?? campaign.id,
+            assessment_answers:
+              (dup.assessment_answers as Record<string, string>) ??
+              mergedAnswers,
+            email: input.contact.email,
+          } as SimLead;
+          return {
+            lead: existingLead,
+            duplicate: true as const,
+            consumerProfile: new RetirementAssessmentEngine(
+              existingLead.assessment_answers?.assessment_definition_id ??
+                existingLead.assessment_answers?.quiz_version,
+            ).consumerProfile(existingLead.assessment_answers ?? {}),
+          };
+        }
+      } catch {
+        // Continue — duplicate check is best-effort
+      }
+    }
+  }
+
   const mergedAttribution = {
     ...input.attribution,
     utm_source: input.attribution.utm_source ?? session?.attribution.utm_source,
@@ -445,6 +585,11 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
       input.attribution.utm_campaign ?? session?.attribution.utm_campaign,
     utm_content: input.attribution.utm_content ?? session?.attribution.utm_content,
     utm_term: input.attribution.utm_term ?? session?.attribution.utm_term,
+    channel:
+      input.attribution.channel ??
+      session?.attribution.channel ??
+      input.attribution.source_channel ??
+      session?.attribution.source_channel,
     referrer: input.attribution.referrer ?? session?.attribution.referrer,
     source_channel:
       input.attribution.source_channel ??
@@ -454,6 +599,26 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
       input.attribution.landing_page ?? session?.attribution.landing_page,
     ad_provider:
       input.attribution.ad_provider ?? session?.attribution.provider,
+    gclid: input.attribution.gclid ?? session?.attribution.gclid ?? null,
+    gbraid: input.attribution.gbraid ?? session?.attribution.gbraid ?? null,
+    wbraid: input.attribution.wbraid ?? session?.attribution.wbraid ?? null,
+    fbclid: input.attribution.fbclid ?? session?.attribution.fbclid ?? null,
+    li_fat_id:
+      input.attribution.li_fat_id ?? session?.attribution.li_fat_id ?? null,
+    altus_click_id:
+      input.attribution.altus_click_id ??
+      session?.attribution.altus_click_id ??
+      null,
+    first_touch_at: session?.attribution.first_touch_at ?? null,
+    last_touch_at: new Date().toISOString(),
+    consultation_interest:
+      (input.attribution as { consultation_interest?: string | null })
+        .consultation_interest ??
+      (retirementAnnuity
+        ? "retirement_annuity"
+        : lifeInsurance
+          ? "life_insurance"
+          : null),
     external_campaign_id:
       input.attribution.external_campaign_id ??
       session?.attribution.external_campaign_id,
@@ -497,9 +662,10 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     return {
       lead: existing,
       duplicate: true as const,
-      consumerProfile: new RetirementAssessmentEngine().consumerProfile(
-        existing.assessment_answers,
-      ),
+      consumerProfile: new RetirementAssessmentEngine(
+        existing.assessment_answers.assessment_definition_id ??
+          existing.assessment_template_version,
+      ).consumerProfile(existing.assessment_answers),
     };
   }
 
@@ -623,24 +789,51 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
   // Persist before downstream processing
   store.leads.unshift(lead);
   new LeadInventoryService().initializeOnCreate(lead);
-  const isHighwaterV2 =
+  const isGranularConsent =
     input.contact.consentEducation != null ||
     input.contact.consentMarketing != null ||
     input.contact.consentContact != null ||
     input.contact.consentMatchingShare != null;
+  const agencyName =
+    (campaign.branding &&
+    typeof campaign.branding === "object" &&
+    typeof (campaign.branding as { organization_name?: unknown })
+      .organization_name === "string"
+      ? (campaign.branding as { organization_name: string }).organization_name
+      : null) ||
+    campaign.organization_slug ||
+    "Agency";
+
   lead.compliance = defaultCompliance({
     consent: input.contact.consent,
     state: input.contact.state,
     capturedAt: now,
-    // Legacy sim/MVP path still stamps active public version for audit continuity.
-    consentText: buildHighwaterConsentTextPresented({
-      educationAcknowledged: true,
-      marketingOptIn: true,
-      matchingShareOptIn: true,
-    }),
-    consentVersion: PUBLIC_CONSENT_VERSION,
+    consentText: lifeInsurance
+      ? buildLifeInsuranceConsentTextPresented({
+          educationAcknowledged: true,
+          contactOptIn: false,
+          smsOptIn: false,
+          agencyName,
+        })
+      : retirementAnnuity
+        ? buildRetirementAnnuityConsentTextPresented({
+            educationAcknowledged: true,
+            contactOptIn: false,
+            smsOptIn: false,
+            agencyName,
+          })
+        : buildHighwaterConsentTextPresented({
+            educationAcknowledged: true,
+            marketingOptIn: true,
+            matchingShareOptIn: true,
+          }),
+    consentVersion: lifeInsurance
+      ? LIFE_INSURANCE_CONSULTATION_CONSENT_VERSION
+      : retirementAnnuity
+        ? RETIREMENT_ANNUITY_CONSULTATION_CONSENT_VERSION
+        : PUBLIC_CONSENT_VERSION,
   });
-  if (isHighwaterV2) {
+  if (isGranularConsent) {
     const educationOk = input.contact.consentEducation === true;
     if (!educationOk) {
       throw new Error("Educational acknowledgment is required");
@@ -649,29 +842,75 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
       input.contact.consentMarketing === true ||
       input.contact.consentContact === true;
     const matchingShare = input.contact.consentMatchingShare === true;
-    const choices = {
-      educationAcknowledged: true,
-      marketingOptIn,
-      matchingShareOptIn: matchingShare,
-    };
-    const evidence = buildHighwaterConsentEvidence({
-      choices,
-      capturedAt: now,
-      sessionId: input.sessionId ?? session?.id ?? null,
-      campaignId: campaign.id,
-      organizationId: org?.id ?? session?.organization_id ?? null,
-    });
-    // Transactional contact for delivering the consumer's own summary ≠ marketing.
-    lead.compliance.contact_consent = true;
-    lead.compliance.marketing_consent = marketingOptIn;
-    lead.compliance.data_sharing_permitted = matchingShare;
-    lead.compliance.resale_permitted = false;
-    lead.compliance.consent_version = PUBLIC_CONSENT_VERSION;
-    lead.compliance.consent_text = buildHighwaterConsentTextPresented(choices);
-    lead.compliance.consent_captured_at = now;
-    lead.compliance.consent_basis = "web_form_express_granular";
-    lead.compliance.sharing_permissions_note =
-      serializeConsentEvidenceForStorage(evidence);
+    const orgIdForConsent =
+      org?.id ?? session?.organization_id ?? campaign.organization_id ?? null;
+
+    if (lifeInsurance || retirementAnnuity) {
+      const smsOptIn = input.contact.consentSms === true;
+      const preferred = String(input.contact.preferredContact || "").toLowerCase();
+      if ((preferred === "sms" || preferred === "text") && !smsOptIn) {
+        throw new Error(
+          "SMS consent is required when text message is the preferred contact method.",
+        );
+      }
+      const agencyChoices = {
+        educationAcknowledged: true,
+        contactOptIn: marketingOptIn,
+        smsOptIn,
+        agencyName,
+      };
+      const evidence = lifeInsurance
+        ? buildLifeInsuranceConsentEvidence({
+            choices: agencyChoices,
+            capturedAt: now,
+            campaignId: campaign.id,
+            organizationId: orgIdForConsent,
+          })
+        : buildRetirementAnnuityConsentEvidence({
+            choices: agencyChoices,
+            capturedAt: now,
+            campaignId: campaign.id,
+            organizationId: orgIdForConsent,
+          });
+      // Agency paths: optional contact/SMS only — never Highwater matching share.
+      lead.compliance.contact_consent = marketingOptIn || smsOptIn;
+      lead.compliance.marketing_consent = marketingOptIn;
+      lead.compliance.data_sharing_permitted = false;
+      lead.compliance.resale_permitted = false;
+      lead.compliance.consent_version = lifeInsurance
+        ? LIFE_INSURANCE_CONSULTATION_CONSENT_VERSION
+        : RETIREMENT_ANNUITY_CONSULTATION_CONSENT_VERSION;
+      lead.compliance.consent_text = lifeInsurance
+        ? buildLifeInsuranceConsentTextPresented(agencyChoices)
+        : buildRetirementAnnuityConsentTextPresented(agencyChoices);
+      lead.compliance.consent_captured_at = now;
+      lead.compliance.consent_basis = "web_form_express_granular";
+      lead.compliance.sharing_permissions_note =
+        serializeConsentEvidenceForStorage(evidence);
+    } else {
+      const choices = {
+        educationAcknowledged: true,
+        marketingOptIn,
+        matchingShareOptIn: matchingShare,
+      };
+      const evidence = buildHighwaterConsentEvidence({
+        choices,
+        capturedAt: now,
+        sessionId: input.sessionId ?? session?.id ?? null,
+        campaignId: campaign.id,
+        organizationId: orgIdForConsent,
+      });
+      lead.compliance.contact_consent = true;
+      lead.compliance.marketing_consent = marketingOptIn;
+      lead.compliance.data_sharing_permitted = matchingShare;
+      lead.compliance.resale_permitted = false;
+      lead.compliance.consent_version = PUBLIC_CONSENT_VERSION;
+      lead.compliance.consent_text = buildHighwaterConsentTextPresented(choices);
+      lead.compliance.consent_captured_at = now;
+      lead.compliance.consent_basis = "web_form_express_granular";
+      lead.compliance.sharing_permissions_note =
+        serializeConsentEvidenceForStorage(evidence);
+    }
   }
   lead.preferred_communication = input.contact.preferredContact;
   appendEvent(leadId, campaign.id, org?.id ?? null, "lead_submitted", {
@@ -743,7 +982,7 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
         lead.status !== "review" &&
         lead.status !== "nurture"));
 
-  if (!sharingPermitted && isHighwaterV2) {
+  if (!sharingPermitted && isGranularConsent) {
     // Collecting org may retain the lead for education delivery/ops, but must not
     // distribute or marketplace-share without matching consent.
     lead.distribution_status = "held";
@@ -873,6 +1112,19 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
         leadId: lead.id,
         reason: e instanceof Error ? e.message : "unknown",
       });
+      try {
+        const { dispatchFounderAlert } = await import(
+          "@/infrastructure/ops/founderAlerts"
+        );
+        void dispatchFounderAlert({
+          type: "crm_persistence_failure",
+          severity: "critical",
+          message: "Durable lead persist failed",
+          meta: { leadId: lead.id },
+        });
+      } catch {
+        /* alert best-effort */
+      }
       // Lead remains in-process for recovery; fail the request so client can retry
       throw e;
     }
@@ -894,9 +1146,10 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
   return {
     lead,
     duplicate: false as const,
-    consumerProfile: new RetirementAssessmentEngine().consumerProfile(
-      lead.assessment_answers,
-    ),
+    consumerProfile: new RetirementAssessmentEngine(
+      lead.assessment_answers.assessment_definition_id ??
+        lead.assessment_answers.quiz_version,
+    ).consumerProfile(lead.assessment_answers),
   };
 }
 

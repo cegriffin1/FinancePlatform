@@ -23,12 +23,15 @@ export type AppointmentPreferenceInput = {
   preferredDate: string;
   preferredTime: string;
   timeZone: string;
+  /** Consultation length — defaults to 30 when omitted. */
+  durationMinutes?: 30 | 60;
 };
 
 export type ValidatedAppointmentPreference = {
   preferredDate: string;
   preferredTime: PreferredTimeSlot;
   timeZone: string;
+  durationMinutes: 30 | 60;
   /** Approximate ISO instant for the preferred local wall time. */
   preferredAtIso: string;
   notes: string;
@@ -53,6 +56,10 @@ export function validateAppointmentPreference(
   const preferredDate = String(input.preferredDate ?? "").trim();
   const preferredTime = String(input.preferredTime ?? "").trim();
   const timeZone = String(input.timeZone ?? "").trim();
+  const durationMinutes =
+    input.durationMinutes === 60 || input.durationMinutes === 30
+      ? input.durationMinutes
+      : 30;
 
   if (!DATE_RE.test(preferredDate)) {
     return { ok: false, error: "Select a valid preferred date." };
@@ -99,12 +106,14 @@ export function validateAppointmentPreference(
       preferredDate,
       preferredTime: preferredTime as PreferredTimeSlot,
       timeZone,
+      durationMinutes,
       preferredAtIso,
       notes: [
         "PREFERRED_REQUEST_NOT_CONFIRMED",
         `preferred_date=${preferredDate}`,
         `preferred_time=${preferredTime}`,
         `time_zone=${timeZone}`,
+        `duration_minutes=${durationMinutes}`,
       ].join("; "),
     },
   };

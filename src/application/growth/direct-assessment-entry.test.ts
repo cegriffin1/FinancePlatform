@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { resetSimStore, getSimStore } from "@/application/growth/simulationStore";
 import {
   ensureDirectRetirementCampaign,
@@ -10,6 +10,9 @@ import { processPublicLeadSubmission } from "@/application/growth/leadPipeline";
 
 beforeEach(() => {
   resetSimStore();
+  vi.stubEnv("ALTUS_DATA_MODE", "simulation");
+  vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "approved");
+  vi.stubEnv("ALTUS_PUBLIC_CONSENT_APPROVED", "true");
 });
 
 describe("Direct homepage assessment entry", () => {
@@ -18,7 +21,8 @@ describe("Direct homepage assessment entry", () => {
     const b = ensureDirectRetirementCampaign();
     expect(a.slug).toBe(DIRECT_RETIREMENT_CAMPAIGN_SLUG);
     expect(a.organization_slug).toBe(DIRECT_RETIREMENT_ORG_SLUG);
-    expect(a.qualification_template_key).toBe("retirement-opportunity-v1");
+    expect(a.qualification_template_key).toBe("retirement-opportunity-v3");
+    expect(a.assessment_template_key).toBe("retirement-opportunity-v3");
     expect(a.id).toBe(b.id);
     expect(["active", "active_simulation", "published"]).toContain(String(a.status));
   });
@@ -44,8 +48,8 @@ describe("Direct homepage assessment entry", () => {
     sessions.persistAnswer(session.id, "employment", "Working");
     sessions.persistAnswer(session.id, "retirement_timing", "Within 2 years");
     sessions.persistAnswer(session.id, "marital_status", "Married");
-    sessions.persistAnswer(session.id, "total_retirement_assets", "$1M–$1.99M");
-    sessions.persistAnswer(session.id, "repositionable_assets", "$750K–$999K");
+    sessions.persistAnswer(session.id, "total_retirement_assets", "$1 million–under $2 million");
+    sessions.persistAnswer(session.id, "repositionable_assets", "$750,000–$999,999");
     sessions.persistAnswer(session.id, "asset_location", "401(k)");
     sessions.persistAnswer(session.id, "employer_assets", "Former employer");
     sessions.persistAnswer(session.id, "existing_annuity", "None");
@@ -54,7 +58,9 @@ describe("Direct homepage assessment entry", () => {
     sessions.persistAnswer(session.id, "principal_protection", "8");
     sessions.persistAnswer(session.id, "growth_participation", "7");
     sessions.persistAnswer(session.id, "income_start", "Within 1 year");
+    sessions.persistAnswer(session.id, "desired_monthly_income", "$5,000–under $7,500");
     sessions.persistAnswer(session.id, "lifetime_income_importance", "9");
+    sessions.persistAnswer(session.id, "existing_guaranteed_income", "Neither");
     sessions.persistAnswer(session.id, "inflation_concern", "8");
     sessions.persistAnswer(session.id, "liquidity_importance", "7");
     sessions.persistAnswer(session.id, "legacy_importance", "5");
@@ -78,6 +84,9 @@ describe("Direct homepage assessment entry", () => {
         state: "FL",
         preferredContact: "Phone",
         consent: true,
+        consentEducation: true,
+        consentMarketing: false,
+        consentMatchingShare: true,
       },
       appointmentRequested: true,
       attribution: {
@@ -89,10 +98,12 @@ describe("Direct homepage assessment entry", () => {
 
     expect(getSimStore().leads.some((l) => l.id === lead.id)).toBe(true);
     expect(lead.attribution.utm_source).toBe("DIRECT_ASSESSMENT");
-    expect(lead.assessment_answers.repositionable_assets).toBe("$750K–$999K");
+    expect(lead.assessment_answers.repositionable_assets).toBe(
+      "$750,000–$999,999",
+    );
     expect(lead.score).toBeGreaterThan(0);
     expect(lead.temperature_key).toBeTruthy();
-    expect(consumerProfile.repositionable_band).toBe("$750K–$999K");
+    expect(consumerProfile.repositionable_band).toBe("$750,000–$999,999");
     expect(JSON.stringify(consumerProfile)).not.toMatch(/Opportunity Score|GOLD|DIAMOND/i);
   });
 });

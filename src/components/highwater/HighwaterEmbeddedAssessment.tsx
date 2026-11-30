@@ -7,16 +7,21 @@ import { hwLinkButtonClass } from "@/components/highwater/ui/HwButton";
 import {
   RETIREMENT_DIRECT_CAMPAIGN_SLUG,
   RETIREMENT_DIRECT_ORG_SLUG,
-  isRetirementAssessmentPubliclyEnabled,
+  RETIREMENT_EDUCATIONAL_DEMO_BANNER,
+  isRetirementAssessmentEducationalDemo,
+  isRetirementAssessmentLiveIntakeEnabled,
+  isRetirementAssessmentVisible,
 } from "@/lib/retirementIntakeConfig";
 
 /**
  * Homepage quiz container — first section under the hero.
- * Visual chrome from the original discovery quiz; logic is retirement-opportunity-v2.
- * When intake is authorized, Question 1 auto-starts (no Start click required).
+ * Always renders retirement-opportunity-v3 when visible.
+ * Live intake vs educational demo are separate gates.
  */
 export function HighwaterEmbeddedAssessment() {
-  const intakeOpen = isRetirementAssessmentPubliclyEnabled();
+  const visible = isRetirementAssessmentVisible();
+  const liveIntake = isRetirementAssessmentLiveIntakeEnabled();
+  const educationalDemo = isRetirementAssessmentEducationalDemo();
 
   return (
     <section
@@ -41,8 +46,31 @@ export function HighwaterEmbeddedAssessment() {
           Free. Educational. No obligation.
         </p>
 
-        {intakeOpen ? (
+        {!visible ? (
+          <HwCard variant="white" className="mt-6 md:p-8">
+            <h3 className="text-xl text-[var(--hw-navy)] md:text-2xl">
+              Assessment temporarily unavailable
+            </h3>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
+              Explore educational resources anytime while this section is offline.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/resources" className={hwLinkButtonClass("primary")}>
+                Explore Educational Resources
+              </Link>
+            </div>
+          </HwCard>
+        ) : (
           <div className="mt-6 hw-quiz-embed">
+            {educationalDemo ? (
+              <p
+                className="mb-4 rounded-[12px] border border-[var(--hw-border)] bg-white/90 px-4 py-3 text-sm leading-relaxed text-[var(--hw-navy)]"
+                role="status"
+              >
+                {RETIREMENT_EDUCATIONAL_DEMO_BANNER} Use illustrative answers to
+                explore how the assessment works.
+              </p>
+            ) : null}
             <RetirementAssessmentExperience
               organizationSlug={RETIREMENT_DIRECT_ORG_SLUG}
               campaignSlug={RETIREMENT_DIRECT_CAMPAIGN_SLUG}
@@ -52,43 +80,9 @@ export function HighwaterEmbeddedAssessment() {
               embedded
               visualTheme="highwater"
               autoStart
+              interactionMode={liveIntake ? "live" : "educational_demo"}
             />
           </div>
-        ) : (
-          <>
-            <div className="mt-6" aria-hidden>
-              <div className="h-2.5 overflow-hidden rounded-full bg-white ring-1 ring-[var(--hw-border)]">
-                <div
-                  className="h-full rounded-full bg-[linear-gradient(90deg,var(--hw-navy),var(--hw-gold))]"
-                  style={{ width: "8%" }}
-                />
-              </div>
-              <p className="mt-2 text-xs font-medium text-[var(--hw-slate)]">
-                Question 1 of your personalized path
-              </p>
-            </div>
-            <HwCard variant="white" className="mt-6 md:p-8">
-              <h3 className="text-xl text-[var(--hw-navy)] md:text-2xl">
-                Free retirement assessment
-              </h3>
-              <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
-                The interactive assessment will appear here when enrollment is
-                open. No personal or financial information is collected on this
-                page right now. Explore educational resources anytime.
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/resources" className={hwLinkButtonClass("primary")}>
-                  Explore Educational Resources
-                </Link>
-                <Link
-                  href="/retirement"
-                  className={hwLinkButtonClass("secondary")}
-                >
-                  Learn About Retirement Planning
-                </Link>
-              </div>
-            </HwCard>
-          </>
         )}
       </div>
     </section>

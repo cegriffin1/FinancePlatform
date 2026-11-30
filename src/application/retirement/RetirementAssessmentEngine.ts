@@ -3,10 +3,10 @@ import {
   type AssessmentQuestionDef,
   type AssessmentStageKey,
   getApplicableQuestions,
+  getRetirementAssessmentDefinition,
   ACTIVE_RETIREMENT_ASSESSMENT,
-  RETIREMENT_OPPORTUNITY_V2,
 } from "@/application/retirement/assessmentDefinition";
-import { isDisclosureDecline } from "@/application/retirement/retirementOpportunityV2";
+import { isDisclosureDecline } from "@/application/retirement/retirementOpportunityV3";
 import { ProfileCompletenessService } from "@/application/retirement/ProfileCompletenessService";
 
 export type OrderedRetirementQuestion = AssessmentQuestionDef & {
@@ -21,13 +21,19 @@ const STAGE_ORDER: AssessmentStageKey[] = [
   "YOUR_GOAL",
   "DYNAMIC_BRANCH",
   "YOUR_PRIORITIES",
+  "YOUR_PLAN",
 ];
 
 /**
- * Progressive retirement assessment engine — driven by ACTIVE_RETIREMENT_ASSESSMENT (v2).
+ * Progressive retirement assessment engine.
+ * Defaults to ACTIVE (v3); pass assessment_definition_id for historical resumes.
  */
 export class RetirementAssessmentEngine {
-  readonly definition = ACTIVE_RETIREMENT_ASSESSMENT;
+  readonly definition: typeof ACTIVE_RETIREMENT_ASSESSMENT;
+
+  constructor(definitionKey?: string | null) {
+    this.definition = getRetirementAssessmentDefinition(definitionKey) as typeof ACTIVE_RETIREMENT_ASSESSMENT;
+  }
 
   getOrderedQuestions(answers: Record<string, string>): OrderedRetirementQuestion[] {
     return getApplicableQuestions(answers, this.definition).map((q) => ({
@@ -118,7 +124,7 @@ export class RetirementAssessmentEngine {
   /** Consumer-safe profile summary — never includes scores/grades/tiers. */
   consumerProfile(answers: Record<string, string>) {
     const objective = answers.primary_objective;
-    const labels = RETIREMENT_OPPORTUNITY_V2.questions.find(
+    const labels = this.definition.questions.find(
       (q) => q.id === "primary_objective",
     )?.option_labels as Record<string, string> | undefined;
     const objectiveLabel =
@@ -138,12 +144,15 @@ export class RetirementAssessmentEngine {
         answers.legacy_importance && !isDisclosureDecline(answers.legacy_importance)
           ? `Legacy: ${answers.legacy_importance}/10`
           : null,
+        answers.healthcare_concern && !isDisclosureDecline(answers.healthcare_concern)
+          ? `Healthcare concern: ${answers.healthcare_concern}/10`
+          : null,
       ].filter(Boolean) as string[],
-      planning_horizon: answers.consultation_preferred_at ?? null,
+      planning_horizon: answers.decision_timeline ?? answers.consultation_preferred_at ?? null,
       repositionable_band: isDisclosureDecline(answers.repositionable_assets)
         ? null
         : answers.repositionable_assets ?? null,
-      assessment_version: RETIREMENT_OPPORTUNITY_V2.version,
+      assessment_version: this.definition.version,
       state: answers.state ?? null,
       age_range: answers.age_range ?? null,
     };

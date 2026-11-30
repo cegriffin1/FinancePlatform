@@ -11,6 +11,7 @@ describe("pruneStaleBranchAnswers", () => {
       desired_monthly_income: "$3,000–$4,999",
       principal_protection: "Very important",
       quiz_version: "v2",
+      assessment_definition_id: "retirement-opportunity-v2",
     });
     expect(pruned.income_start).toBeUndefined();
     expect(pruned.desired_monthly_income).toBeUndefined();

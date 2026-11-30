@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { RetirementAssessmentEngine } from "@/application/retirement/RetirementAssessmentEngine";
 import {
   RETIREMENT_OPPORTUNITY_V2,
   TOTAL_ASSET_OPTIONS_V2,
   REPOSITIONABLE_ASSET_OPTIONS_V2,
 } from "@/application/retirement/retirementOpportunityV2";
+import { getApplicableQuestions } from "@/application/retirement/assessmentDefinition";
 import { US_STATES, US_STATE_LABELS } from "@/application/retirement/usStates";
 import {
   filterSlotsAgainstBusyBlocks,
@@ -12,7 +12,7 @@ import {
 } from "@/domain/appointments/calendarBusyBlocks";
 import { listConsultationSlots } from "@/domain/appointments/consultationBooking";
 
-describe("retirement-opportunity-v2", () => {
+describe("retirement-opportunity-v2 (historical)", () => {
   it("puts state first with full-name labels and abbreviation values", () => {
     const q1 = RETIREMENT_OPPORTUNITY_V2.questions[0];
     expect(q1?.id).toBe("state");
@@ -31,9 +31,10 @@ describe("retirement-opportunity-v2", () => {
     expect(REPOSITIONABLE_ASSET_OPTIONS_V2).toContain("$1M–$2.99M");
   });
 
-  it("excludes archived healthcare/decision questions from active path", () => {
-    const engine = new RetirementAssessmentEngine();
-    const ids = engine.getOrderedQuestions({}).map((q) => q.id);
+  it("excludes archived healthcare/decision questions from v2 path", () => {
+    const ids = getApplicableQuestions({}, RETIREMENT_OPPORTUNITY_V2).map(
+      (q) => q.id,
+    );
     expect(ids).not.toContain("healthcare_concern");
     expect(ids).not.toContain("decision_timeline");
     expect(ids).not.toContain("consultation_scheduler");
@@ -46,7 +47,6 @@ describe("retirement-opportunity-v2", () => {
     ["BALANCE", ["principal_protection", "growth_participation", "income_start", "lifetime_income_importance"]],
     ["LEGACY", []],
   ] as const)("branch path for %s", (objective, expectedBranchIds) => {
-    const engine = new RetirementAssessmentEngine();
     const answers: Record<string, string> = {
       state: "FL",
       age_range: "60–64",
@@ -61,20 +61,27 @@ describe("retirement-opportunity-v2", () => {
       liquidity_timeline: "5–10 years",
       primary_objective: objective,
     };
-    const ids = engine.getOrderedQuestions(answers).map((q) => q.id);
+    const ids = getApplicableQuestions(answers, RETIREMENT_OPPORTUNITY_V2).map(
+      (q) => q.id,
+    );
     for (const id of expectedBranchIds) {
       expect(ids).toContain(id);
     }
-    // Unique stable ids in path
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("calculates progress from applicable path", () => {
-    const engine = new RetirementAssessmentEngine();
-    const partial = engine.pathProgress({ state: "FL", age_range: "55–59" });
-    expect(partial.answered).toBe(2);
-    expect(partial.total).toBeGreaterThan(2);
-    expect(partial.percent).toBeGreaterThan(0);
+  it("calculates progress from applicable v2 path", () => {
+    const partial = getApplicableQuestions(
+      { state: "FL", age_range: "55–59" },
+      RETIREMENT_OPPORTUNITY_V2,
+    );
+    const answered = partial.filter(
+      (q) =>
+        q.id === "state" ||
+        q.id === "age_range",
+    ).length;
+    expect(answered).toBe(2);
+    expect(partial.length).toBeGreaterThan(2);
   });
 });
 

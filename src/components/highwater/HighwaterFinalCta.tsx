@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import { hwLinkButtonClass } from "@/components/highwater/ui/HwButton";
-import { isRetirementAssessmentPubliclyEnabled } from "@/lib/retirementIntakeConfig";
+import {
+  isRetirementAssessmentLiveIntakeEnabled,
+  isRetirementAssessmentVisible,
+} from "@/lib/retirementIntakeConfig";
 
 export function HighwaterFinalCta() {
-  const intakeOpen = isRetirementAssessmentPubliclyEnabled();
+  const liveIntake = isRetirementAssessmentLiveIntakeEnabled();
+  const visible = isRetirementAssessmentVisible();
 
   return (
     <section
@@ -25,15 +29,13 @@ export function HighwaterFinalCta() {
           priorities.
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-          {intakeOpen ? (
-            <a href="#retirement-quiz" className={hwLinkButtonClass("on-dark")}>
-              Start Your Free Retirement Assessment
-            </a>
-          ) : (
-            <a href="#retirement-quiz" className={hwLinkButtonClass("on-dark")}>
-              Learn About the Free Assessment
-            </a>
-          )}
+          <a href="#retirement-quiz" className={hwLinkButtonClass("on-dark")}>
+            {liveIntake
+              ? "Start Your Free Retirement Assessment"
+              : visible
+                ? "Explore the Free Assessment"
+                : "Learn About the Free Assessment"}
+          </a>
           <Link
             href="/resources"
             className={hwLinkButtonClass("on-dark-secondary")}

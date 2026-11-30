@@ -1,7 +1,7 @@
 /**
  * Retirement opportunity assessment definitions.
- * v1 retained for historical compatibility.
- * Active public quiz: retirement-opportunity-v2 (see retirementOpportunityV2.ts).
+ * v1/v2 retained for historical compatibility.
+ * Active public quiz: retirement-opportunity-v3 (see retirementOpportunityV3.ts).
  */
 
 export type AssessmentStageKey =
@@ -509,16 +509,33 @@ export {
   isDisclosureDecline,
 } from "@/application/retirement/retirementOpportunityV2";
 
-import {
-  RETIREMENT_OPPORTUNITY_V2,
-} from "@/application/retirement/retirementOpportunityV2";
+export {
+  RETIREMENT_OPPORTUNITY_V3,
+  V3_BRANCH_MATRIX,
+  OPPORTUNITY_REPOSITIONABLE_TARGET_MINIMUM,
+} from "@/application/retirement/retirementOpportunityV3";
 
-/** Active public assessment (founder-approved v2). */
-export const ACTIVE_RETIREMENT_ASSESSMENT = RETIREMENT_OPPORTUNITY_V2;
+import { RETIREMENT_OPPORTUNITY_V2 } from "@/application/retirement/retirementOpportunityV2";
+import { RETIREMENT_OPPORTUNITY_V3 } from "@/application/retirement/retirementOpportunityV3";
+
+/** Active public assessment — v3 24-point profile + Q25 calendar. */
+export const ACTIVE_RETIREMENT_ASSESSMENT = RETIREMENT_OPPORTUNITY_V3;
+
+/** Resolve definition by key for historical session reads (never rewrite past answers). */
+export function getRetirementAssessmentDefinition(key?: string | null) {
+  const k = String(key ?? "").trim().toLowerCase();
+  if (k === "retirement-opportunity-v1" || k === "v1") {
+    return RETIREMENT_OPPORTUNITY_V1;
+  }
+  if (k === "retirement-opportunity-v2" || k === "v2") {
+    return RETIREMENT_OPPORTUNITY_V2;
+  }
+  return RETIREMENT_OPPORTUNITY_V3;
+}
 
 export function getApplicableQuestions(
   answers: Record<string, string>,
-  definition: { questions: AssessmentQuestionDef[] } = RETIREMENT_OPPORTUNITY_V2,
+  definition: { questions: AssessmentQuestionDef[] } = ACTIVE_RETIREMENT_ASSESSMENT,
 ) {
   return definition.questions.filter((q) => {
     // Scheduler is a dedicated UI phase, not a card in the progressive engine.

@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { resetSimStore, getSimStore } from "@/application/growth/simulationStore";
 import { createSimCampaign, launchSimCampaign } from "@/application/growth/campaignService";
 import { AssessmentSessionService } from "@/application/growth/AssessmentSessionService";
@@ -8,6 +8,9 @@ import { getApplicableQuestions } from "@/application/retirement/assessmentDefin
 
 beforeEach(() => {
   resetSimStore();
+  vi.stubEnv("ALTUS_DATA_MODE", "simulation");
+  vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "approved");
+  vi.stubEnv("ALTUS_PUBLIC_CONSENT_APPROVED", "true");
 });
 
 describe("Campaign → assessment entry flow", () => {
@@ -152,7 +155,9 @@ describe("Campaign → assessment entry flow", () => {
     expect(lead.temperature_key).toBeTruthy();
 
     // Consumer profile hides commercial fields
-    expect(consumerProfile.primary_goal).toBe("Income + Protection");
+    expect(consumerProfile.primary_goal).toBe(
+      "Growth, protection and retirement income",
+    );
     expect(consumerProfile.planning_horizon).toBe("Within 30 days");
     expect(JSON.stringify(consumerProfile)).not.toMatch(/Opportunity Score|READY NOW|GOLD|DIAMOND/i);
 

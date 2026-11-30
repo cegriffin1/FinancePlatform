@@ -1,11 +1,45 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { DurableProspectService } from "@/application/growth/DurableProspectService";
-import { rateLimit } from "@/lib/rateLimit";
-import { RETIREMENT_OPPORTUNITY_V1 } from "@/application/retirement/assessmentDefinition";
+import { BUSINESS_GROWTH_ASSESSMENT_V1 } from "@/application/growth/assessmentTemplate";
+import {
+  FLORIDA_LIFE_INSURANCE_CONSULTATION_V1,
+} from "@/application/life-insurance/assessmentDefinition";
+import { FLORIDA_RETIREMENT_ANNUITY_CONSULTATION_V1 } from "@/application/retirement/annuityConsultationDefinition";
+import {
+  getRetirementAssessmentDefinition,
+} from "@/application/retirement/assessmentDefinition";
 import { DataModeError } from "@/lib/dataMode";
 import { logAltusError, publicError } from "@/lib/observability";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
+import { publicLaunchCampaignBlock } from "@/infrastructure/security/publicLaunchCampaignAllowlist";
+import { distributedRateLimit } from "@/lib/distributedRateLimit";
+import { isPublicConsumerLaunchOpen } from "@/lib/launchGate";
+import { resolveSyntheticIntakeAuth } from "@/infrastructure/security/stagingSyntheticIntake";
+
+function assessmentVersionForDefinition(definitionId: string): string {
+  if (definitionId === FLORIDA_LIFE_INSURANCE_CONSULTATION_V1.key) {
+    return FLORIDA_LIFE_INSURANCE_CONSULTATION_V1.version;
+  }
+  if (definitionId === FLORIDA_RETIREMENT_ANNUITY_CONSULTATION_V1.key) {
+    return FLORIDA_RETIREMENT_ANNUITY_CONSULTATION_V1.version;
+  }
+  if (definitionId === BUSINESS_GROWTH_ASSESSMENT_V1.key) {
+    return BUSINESS_GROWTH_ASSESSMENT_V1.version;
+  }
+  if (
+    definitionId.includes("retirement-opportunity") ||
+    definitionId === "v1" ||
+    definitionId === "v2" ||
+    definitionId === "v3"
+  ) {
+    return getRetirementAssessmentDefinition(definitionId).version;
+  }
+  if (definitionId.includes("retirement")) {
+    return getRetirementAssessmentDefinition(definitionId).version;
+  }
+  return "v1";
+}
 
 const attributionSchema = z.object({
   provider: z.string().nullable().optional(),
@@ -14,8 +48,14 @@ const attributionSchema = z.object({
   utm_campaign: z.string().nullable().optional(),
   utm_content: z.string().nullable().optional(),
   utm_term: z.string().nullable().optional(),
+  channel: z.string().nullable().optional(),
   altus_campaign_id: z.string().nullable().optional(),
   altus_click_id: z.string().nullable().optional(),
+  gclid: z.string().nullable().optional(),
+  gbraid: z.string().nullable().optional(),
+  wbraid: z.string().nullable().optional(),
+  fbclid: z.string().nullable().optional(),
+  li_fat_id: z.string().nullable().optional(),
   external_campaign_id: z.string().nullable().optional(),
   external_ad_set_id: z.string().nullable().optional(),
   external_ad_id: z.string().nullable().optional(),
@@ -23,6 +63,7 @@ const attributionSchema = z.object({
   referrer: z.string().nullable().optional(),
   source_channel: z.string().nullable().optional(),
   landing_page: z.string().nullable().optional(),
+  ad_provider: z.string().nullable().optional(),
 });
 
 const createSchema = z.object({
@@ -47,17 +88,40 @@ const resumeSchema = z.object({
 /** Create AssessmentSession — attribution captured immediately. */
 export async function POST(request: Request) {
   try {
-    const ip = request.headers.get("x-forwarded-for") ?? "local";
-    if (!rateLimit(`assessment-session:${ip}`, 30, 60_000)) {
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const rl = await distributedRateLimit(`assessment-session:${ip}`, 30, 60_000, {
+      failClosed: true,
+    });
+    if (!rl.allowed) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
     const body = createSchema.parse(await request.json());
 
-    const gated = await enforcePublicConsumerLaunchGate({
+    const campaignBlock = publicLaunchCampaignBlock({
       organizationSlug: body.organizationSlug,
+      campaignSlug: body.campaignSlug,
     });
-    if (gated) return gated;
+    if (campaignBlock) {
+      return NextResponse.json(
+        { error: campaignBlock.reason, code: campaignBlock.code },
+        { status: 403 },
+      );
+    }
+
+    if (!isPublicConsumerLaunchOpen()) {
+      const synthetic = await resolveSyntheticIntakeAuth(request, {
+        organizationSlug: body.organizationSlug,
+        campaignSlug: body.campaignSlug,
+      });
+      if (!synthetic.ok) {
+        const gated = await enforcePublicConsumerLaunchGate({
+          organizationSlug: body.organizationSlug,
+        });
+        if (gated) return gated;
+      }
+    }
 
     const durable = new DurableProspectService();
     const campaign = await durable.resolveCampaign(
@@ -78,20 +142,21 @@ export async function POST(request: Request) {
       );
     }
 
-    // Session FK always binds to the resolved landing campaign (e.g. Direct Retirement).
+    // Session FK always binds to the resolved landing campaign.
     // Client-supplied altus_campaign_id (paid parent) is preserved in attribution when present.
+    const assessmentDefinitionId =
+      (campaign as { qualification_template_key?: string })
+        .qualification_template_key ??
+      (campaign as { assessment_template_key?: string })
+        .assessment_template_key ??
+      RETIREMENT_OPPORTUNITY_V1.key;
     const session = await durable.createSession({
       campaign_id: campaign.id as string,
       organization_id: orgId,
       organization_slug: body.organizationSlug,
       campaign_slug: body.campaignSlug,
-      assessment_definition_id:
-        (campaign as { qualification_template_key?: string })
-          .qualification_template_key ??
-        (campaign as { assessment_template_key?: string })
-          .assessment_template_key ??
-        RETIREMENT_OPPORTUNITY_V1.key,
-      assessment_version: RETIREMENT_OPPORTUNITY_V1.version,
+      assessment_definition_id: assessmentDefinitionId,
+      assessment_version: assessmentVersionForDefinition(assessmentDefinitionId),
       attribution: {
         ...body.attribution,
         // Preserve paid altus_campaign_id when supplied; else bind to landing campaign.
@@ -134,7 +199,13 @@ export async function PATCH(request: Request) {
     if (gated) return gated;
 
     const ip = request.headers.get("x-forwarded-for") ?? "local";
-    if (!rateLimit(`assessment-session-patch:${ip}`, 60, 60_000)) {
+    const rlPatch = await distributedRateLimit(
+      `assessment-session-patch:${ip}`,
+      60,
+      60_000,
+      { failClosed: true },
+    );
+    if (!rlPatch.allowed) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 

@@ -128,9 +128,10 @@ export function HighwaterRetirementCalculator() {
 
   return (
     <section
-      className="mx-auto max-w-[1180px] px-5 py-16 md:py-24"
+      className="bg-white"
       aria-labelledby={`${baseId}-heading`}
     >
+      <div className="mx-auto max-w-[1180px] px-5 py-16 md:py-20">
       <p className="hw-label">Illustrative calculator</p>
       <h2
         id={`${baseId}-heading`}
@@ -272,6 +273,7 @@ export function HighwaterRetirementCalculator() {
             </p>
           </details>
         </div>
+      </div>
       </div>
     </section>
   );
