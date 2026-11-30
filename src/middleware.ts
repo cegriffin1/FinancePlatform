@@ -21,19 +21,29 @@ import {
 
 /**
  * Founder-only UI walkthrough on non-production deployments.
- * Does not open public APIs or production aliases.
+ * Allows the assessment page + assessment-session API only.
+ * Never opens /api/public/leads or other intake APIs.
  */
-function isFounderAssessmentPreviewPath(pathname: string): boolean {
+function isFounderAssessmentPreviewEnabled(): boolean {
   if (String(process.env.VERCEL_ENV ?? "").toLowerCase() === "production") {
     return false;
   }
   const flag = String(process.env.ALTUS_FOUNDER_ASSESSMENT_PREVIEW ?? "")
     .trim()
     .toLowerCase();
-  if (!(flag === "true" || flag === "1" || flag === "yes" || flag === "on")) {
-    return false;
+  return flag === "true" || flag === "1" || flag === "yes" || flag === "on";
+}
+
+function isFounderAssessmentPreviewPath(pathname: string): boolean {
+  if (!isFounderAssessmentPreviewEnabled()) return false;
+  if (
+    pathname === "/assessment/retirement" ||
+    pathname.startsWith("/assessment/retirement/")
+  ) {
+    return true;
   }
-  return pathname === "/assessment/retirement" || pathname.startsWith("/assessment/retirement/");
+  // Session create/save only — required to walk questions with synthetic data.
+  return pathname.startsWith("/api/public/assessment-session");
 }
 
 /**
