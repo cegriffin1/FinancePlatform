@@ -144,6 +144,15 @@ export async function verifyTurnstileToken(input: {
     };
   }
 
+  // Soft replay guard (Cloudflare tokens are single-use; this catches same-process reuse).
+  if (wasTurnstileTokenConsumed(token)) {
+    return {
+      ok: false,
+      code: BOT_CHECK_FAILED_CODE,
+      reason: "Bot verification token already used",
+    };
+  }
+
   try {
     const body = new URLSearchParams();
     body.set("secret", secret);
@@ -167,10 +176,16 @@ export async function verifyTurnstileToken(input: {
     };
 
     if (!res.ok || json.success !== true) {
+      const codes = json["error-codes"] ?? [];
+      const expired =
+        codes.includes("timeout-or-duplicate") ||
+        codes.includes("invalid-input-response");
       return {
         ok: false,
         code: BOT_CHECK_FAILED_CODE,
-        reason: "Bot verification failed",
+        reason: expired
+          ? "Bot verification token invalid, expired, or already used"
+          : "Bot verification failed",
       };
     }
 
@@ -186,6 +201,7 @@ export async function verifyTurnstileToken(input: {
       };
     }
 
+    markTurnstileTokenConsumed(token);
     return { ok: true, hostname: json.hostname };
   } catch {
     return {
@@ -194,4 +210,29 @@ export async function verifyTurnstileToken(input: {
       reason: "Bot verification unavailable",
     };
   }
+}
+
+/** Process-local consumed-token set (TTL ~10 minutes). */
+const CONSUMED_TOKENS = new Map<string, number>();
+const CONSUMED_TTL_MS = 10 * 60_000;
+
+function pruneConsumedTokens(now = Date.now()) {
+  for (const [k, exp] of CONSUMED_TOKENS) {
+    if (exp <= now) CONSUMED_TOKENS.delete(k);
+  }
+}
+
+export function wasTurnstileTokenConsumed(token: string): boolean {
+  pruneConsumedTokens();
+  return CONSUMED_TOKENS.has(token);
+}
+
+export function markTurnstileTokenConsumed(token: string) {
+  pruneConsumedTokens();
+  CONSUMED_TOKENS.set(token, Date.now() + CONSUMED_TTL_MS);
+}
+
+/** Test helper — clears replay cache between cases. */
+export function resetTurnstileTokenReplayCacheForTests() {
+  CONSUMED_TOKENS.clear();
 }

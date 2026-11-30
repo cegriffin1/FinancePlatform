@@ -3,9 +3,16 @@
 import { FormEvent, useState } from "react";
 import { AssessmentDecisionEngine } from "@/application/intelligence/assessmentDecision";
 import { BUSINESS_GROWTH_ASSESSMENT_V1 } from "@/application/growth/assessmentTemplate";
+import {
+  isLifeInsuranceTemplateKey,
+} from "@/application/life-insurance/assessmentDefinition";
+import { isRetirementAnnuityTemplateKey } from "@/application/retirement/annuityConsultationDefinition";
 import { AltusMark } from "@/components/brand/AltusLogo";
 import { RetirementAssessmentExperience } from "@/components/assessment/RetirementAssessmentExperience";
+import { LifeInsuranceConsultationExperience } from "@/components/campaigns/LifeInsuranceConsultationExperience";
+import { RetirementAnnuityConsultationExperience } from "@/components/campaigns/RetirementAnnuityConsultationExperience";
 import { PUBLIC_CONSENT_TEXT_V1 } from "@/domain/compliance/consent";
+import { readAcquisitionAttribution } from "@/lib/acquisition/attribution";
 
 type Props = {
   organizationSlug: string;
@@ -17,17 +24,64 @@ type Props = {
   strategy: string;
   brandingName: string;
   assessmentTemplateKey: string;
+  privacyUrl?: string | null;
+  termsUrl?: string | null;
   trafficSource?: string;
   forceRetirement?: boolean;
+  /** When false, RHP retirement UI shows education but blocks intake CTAs. */
+  intakeEnabled?: boolean;
 };
 
 const businessEngine = new AssessmentDecisionEngine();
 
 export function PublicCampaignExperience(props: Props) {
+  const strategy = props.strategy.toLowerCase();
+  const isLifeInsurance =
+    isLifeInsuranceTemplateKey(props.assessmentTemplateKey) ||
+    strategy.includes("life insurance") ||
+    (strategy.includes("life") && strategy.includes("insurance"));
+
+  if (isLifeInsurance) {
+    return (
+      <LifeInsuranceConsultationExperience
+        organizationSlug={props.organizationSlug}
+        campaignSlug={props.campaignSlug}
+        headline={props.headline}
+        support={props.support}
+        cta={props.cta}
+        thankYou={props.thankYou}
+        brandingName={props.brandingName}
+        privacyUrl={props.privacyUrl}
+        termsUrl={props.termsUrl}
+      />
+    );
+  }
+
+  const isRhpRetirementAnnuity =
+    isRetirementAnnuityTemplateKey(props.assessmentTemplateKey) ||
+    (strategy.includes("annuity") && strategy.includes("retirement"));
+
+  if (isRhpRetirementAnnuity) {
+    return (
+      <RetirementAnnuityConsultationExperience
+        organizationSlug={props.organizationSlug}
+        campaignSlug={props.campaignSlug}
+        headline={props.headline}
+        support={props.support}
+        cta={props.cta}
+        thankYou={props.thankYou}
+        brandingName={props.brandingName}
+        privacyUrl={props.privacyUrl}
+        termsUrl={props.termsUrl}
+        intakeEnabled={props.intakeEnabled}
+      />
+    );
+  }
+
   const isRetirement =
     props.forceRetirement ||
     props.assessmentTemplateKey.includes("retirement") ||
-    props.strategy.toLowerCase().includes("retirement");
+    strategy.includes("retirement");
 
   if (isRetirement) {
     return (
@@ -37,6 +91,7 @@ export function PublicCampaignExperience(props: Props) {
         thankYou={props.thankYou}
         brandingName={props.brandingName}
         trafficSource={props.trafficSource}
+        visualTheme="highwater"
       />
     );
   }
@@ -44,18 +99,7 @@ export function PublicCampaignExperience(props: Props) {
 }
 
 function readAttribution() {
-  const params = new URLSearchParams(window.location.search);
-  return {
-    provider: params.get("provider") || params.get("utm_source") || params.get("channel"),
-    utm_source: params.get("utm_source"),
-    utm_medium: params.get("utm_medium"),
-    utm_campaign: params.get("utm_campaign"),
-    utm_content: params.get("utm_content"),
-    utm_term: params.get("utm_term"),
-    referrer: document.referrer || null,
-    source_channel: params.get("channel") || params.get("utm_source") || "direct",
-    landing_page: window.location.pathname,
-  };
+  return readAcquisitionAttribution();
 }
 
 function LegacyBusinessCampaignExperience(props: Props) {

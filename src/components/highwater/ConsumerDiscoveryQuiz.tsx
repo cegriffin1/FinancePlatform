@@ -278,17 +278,26 @@ export function ConsumerDiscoveryQuiz() {
       aria-labelledby="quiz-heading"
     >
       <div className="mx-auto max-w-[760px] px-5 py-14 md:py-20">
-        <p className="hw-label">Free retirement quiz</p>
+        <p className="hw-label">Short interest quiz</p>
         <h2
           id="quiz-heading"
           className="mt-3 text-3xl text-[var(--hw-navy)] md:text-4xl"
         >
-          Discover what matters most for your next chapter
+          Not sure where to start?
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
-          A short educational quiz — one question at a time. No ALTUS account
-          required. RHP Insurance is the licensed insurance service provider for
-          authorized consultations.
+          A short educational interest quiz — separate from the full retirement
+          assessment above. Authorized Florida life insurance consultations are
+          provided by RHP Insurance. Retirement and annuity intake remain gated
+          until separately authorized.
+        </p>
+        <p className="mt-3 text-sm">
+          <Link
+            href="/assessment/retirement"
+            className="font-semibold text-[var(--hw-gold-accessible)] underline-offset-2 hover:underline"
+          >
+            Prefer the full 20-question retirement assessment? Start here.
+          </Link>
         </p>
 
         <div className="mt-7" aria-hidden={phase === "done"}>

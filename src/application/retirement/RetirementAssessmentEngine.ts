@@ -3,8 +3,10 @@ import {
   type AssessmentQuestionDef,
   type AssessmentStageKey,
   getApplicableQuestions,
-  RETIREMENT_OPPORTUNITY_V1,
+  ACTIVE_RETIREMENT_ASSESSMENT,
+  RETIREMENT_OPPORTUNITY_V2,
 } from "@/application/retirement/assessmentDefinition";
+import { isDisclosureDecline } from "@/application/retirement/retirementOpportunityV2";
 import { ProfileCompletenessService } from "@/application/retirement/ProfileCompletenessService";
 
 export type OrderedRetirementQuestion = AssessmentQuestionDef & {
@@ -19,18 +21,16 @@ const STAGE_ORDER: AssessmentStageKey[] = [
   "YOUR_GOAL",
   "DYNAMIC_BRANCH",
   "YOUR_PRIORITIES",
-  "YOUR_PLAN",
 ];
 
 /**
- * Progressive retirement assessment engine — driven by RETIREMENT_OPPORTUNITY_V1 config.
- * Does not hardcode question copy in the UI layer.
+ * Progressive retirement assessment engine — driven by ACTIVE_RETIREMENT_ASSESSMENT (v2).
  */
 export class RetirementAssessmentEngine {
-  readonly definition = RETIREMENT_OPPORTUNITY_V1;
+  readonly definition = ACTIVE_RETIREMENT_ASSESSMENT;
 
   getOrderedQuestions(answers: Record<string, string>): OrderedRetirementQuestion[] {
-    return getApplicableQuestions(answers).map((q) => ({
+    return getApplicableQuestions(answers, this.definition).map((q) => ({
       ...q,
       option_labels: q.option_labels as Record<string, string> | undefined,
       stage_label: ASSESSMENT_STAGE_LABELS[q.stage],
@@ -43,10 +43,34 @@ export class RetirementAssessmentEngine {
   }
 
   nextQuestion(answers: Record<string, string>) {
-    return this.getOrderedQuestions(answers).find((q) => {
+    return (
+      this.getOrderedQuestions(answers).find((q) => {
+        const v = answers[q.id];
+        return v == null || String(v).trim() === "";
+      }) ?? null
+    );
+  }
+
+  /** Progress based on actual applicable path length. */
+  pathProgress(answers: Record<string, string>): {
+    answered: number;
+    total: number;
+    percent: number;
+    displayIndex: number;
+  } {
+    const applicable = this.getOrderedQuestions(answers);
+    const answered = applicable.filter((q) => {
       const v = answers[q.id];
-      return v == null || String(v).trim() === "";
-    }) ?? null;
+      return v != null && String(v).trim() !== "";
+    }).length;
+    const total = Math.max(1, applicable.length);
+    const percent = Math.min(86, Math.round((answered / total) * 86));
+    return {
+      answered,
+      total,
+      percent: Math.max(4, percent),
+      displayIndex: Math.min(answered + 1, total),
+    };
   }
 
   stageProgress(answers: Record<string, string>): {
@@ -55,33 +79,30 @@ export class RetirementAssessmentEngine {
     percent: number;
     completed_stages: AssessmentStageKey[];
   } {
+    const path = this.pathProgress(answers);
     const next = this.nextQuestion(answers);
     if (!next) {
       return {
         stage: "CONTACT",
         stage_label: ASSESSMENT_STAGE_LABELS.CONTACT,
-        percent: 90,
+        percent: 88,
         completed_stages: STAGE_ORDER.filter((s) => this.isStageComplete(s, answers)),
       };
     }
 
     const completed = STAGE_ORDER.filter((s) => this.isStageComplete(s, answers));
-    const stageIndex = Math.max(0, STAGE_ORDER.indexOf(next.stage));
-    const percent = Math.min(
-      88,
-      Math.round(((completed.length + 0.35) / STAGE_ORDER.length) * 88),
-    );
-
     return {
       stage: next.stage,
       stage_label: ASSESSMENT_STAGE_LABELS[next.stage],
-      percent: Math.max(8, percent + stageIndex),
+      percent: path.percent,
       completed_stages: completed,
     };
   }
 
   isStageComplete(stage: AssessmentStageKey, answers: Record<string, string>) {
-    const applicable = getApplicableQuestions(answers).filter((q) => q.stage === stage);
+    const applicable = getApplicableQuestions(answers, this.definition).filter(
+      (q) => q.stage === stage,
+    );
     if (applicable.length === 0) return false;
     return applicable.every((q) => {
       if (!q.required) return true;
@@ -97,7 +118,7 @@ export class RetirementAssessmentEngine {
   /** Consumer-safe profile summary — never includes scores/grades/tiers. */
   consumerProfile(answers: Record<string, string>) {
     const objective = answers.primary_objective;
-    const labels = RETIREMENT_OPPORTUNITY_V1.questions.find(
+    const labels = RETIREMENT_OPPORTUNITY_V2.questions.find(
       (q) => q.id === "primary_objective",
     )?.option_labels as Record<string, string> | undefined;
     const objectiveLabel =
@@ -107,15 +128,24 @@ export class RetirementAssessmentEngine {
       primary_goal: objectiveLabel,
       retirement_timeline: answers.retirement_timing ?? null,
       important_priorities: [
-        answers.inflation_concern ? `Inflation concern: ${answers.inflation_concern}/10` : null,
-        answers.liquidity_importance
+        answers.inflation_concern && !isDisclosureDecline(answers.inflation_concern)
+          ? `Inflation concern: ${answers.inflation_concern}/10`
+          : null,
+        answers.liquidity_importance &&
+        !isDisclosureDecline(answers.liquidity_importance)
           ? `Liquidity importance: ${answers.liquidity_importance}/10`
           : null,
-        answers.legacy_importance ? `Legacy: ${answers.legacy_importance}/10` : null,
-        answers.healthcare_concern ? `Healthcare/LTC: ${answers.healthcare_concern}/10` : null,
+        answers.legacy_importance && !isDisclosureDecline(answers.legacy_importance)
+          ? `Legacy: ${answers.legacy_importance}/10`
+          : null,
       ].filter(Boolean) as string[],
-      planning_horizon: answers.decision_timeline ?? null,
-      repositionable_band: answers.repositionable_assets ?? null,
+      planning_horizon: answers.consultation_preferred_at ?? null,
+      repositionable_band: isDisclosureDecline(answers.repositionable_assets)
+        ? null
+        : answers.repositionable_assets ?? null,
+      assessment_version: RETIREMENT_OPPORTUNITY_V2.version,
+      state: answers.state ?? null,
+      age_range: answers.age_range ?? null,
     };
   }
 }

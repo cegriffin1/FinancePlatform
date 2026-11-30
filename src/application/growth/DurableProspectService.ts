@@ -91,7 +91,14 @@ export class DurableProspectService {
     if (isSupabaseDataMode()) {
       if (session.status === "completed") return session;
       const previous = session.answers[questionId];
-      session.answers = { ...session.answers, [questionId]: value };
+      let nextAnswers = { ...session.answers, [questionId]: value };
+      if (questionId === "primary_objective") {
+        const { pruneStaleBranchAnswers } = await import(
+          "@/application/retirement/pruneStaleBranchAnswers"
+        );
+        nextAnswers = pruneStaleBranchAnswers(nextAnswers);
+      }
+      session.answers = nextAnswers;
       session.last_completed_question = questionId;
       if (stage) session.last_completed_stage = stage;
       const { ProfileCompletenessService } = await import(
@@ -111,6 +118,10 @@ export class DurableProspectService {
                 : value;
       }
       await this.supabase.upsertAnswer(session, questionId, value, stage);
+      // Persist pruned answer map when objective changes (stale branch keys removed).
+      if (questionId === "primary_objective") {
+        await this.supabase.update(session);
+      }
       if (previous !== value) {
         await this.supabase.track(session, "question_answered", {
           question_id: questionId,
@@ -257,6 +268,9 @@ export class DurableProspectService {
       // Continue — lead can still be stored with denormalized contact fields
     }
 
+    const initialPipelineStage =
+      (lead as { pipeline_stage?: string | null }).pipeline_stage ?? "NEW";
+
     const { data: inserted, error: leadErr } = await supabase
       .from("leads")
       .insert({
@@ -266,6 +280,7 @@ export class DurableProspectService {
         contact_id: contact?.id ?? null,
         assessment_session_id: session.id,
         status: lead.status === "new" ? "new" : "qualified",
+        crm_pipeline_stage: initialPipelineStage,
         score: lead.score,
         opportunity_score: opportunityScore,
         score_classification:
@@ -463,6 +478,57 @@ export class DurableProspectService {
       });
     } catch {
       /* non-fatal */
+    }
+
+    // Durable lead_events — mirror critical intake milestones (no PII payloads)
+    try {
+      const eventRows: Array<{
+        organization_id: string;
+        lead_id: string;
+        event_type: string;
+        occurred_at: string;
+        payload: Record<string, unknown>;
+      }> = [
+        {
+          organization_id: orgId,
+          lead_id: leadId,
+          event_type: "lead_submitted",
+          occurred_at: now,
+          payload: {
+            consent_version: lead.compliance?.consent_version ?? null,
+            source:
+              (lead.attribution as { source_channel?: string | null } | null)
+                ?.source_channel ?? "assessment",
+            crm_pipeline_stage: initialPipelineStage,
+            campaign_id: campaignId,
+          },
+        },
+        {
+          organization_id: orgId,
+          lead_id: leadId,
+          event_type: "pipeline_stage_changed",
+          occurred_at: now,
+          payload: { stage: initialPipelineStage, reason: "initial_create" },
+        },
+      ];
+      if (typeof lead.score === "number") {
+        eventRows.push({
+          organization_id: orgId,
+          lead_id: leadId,
+          event_type: "lead_scored",
+          occurred_at: now,
+          payload: {
+            score: lead.score,
+            temperature_key: lead.temperature_key ?? null,
+          },
+        });
+      }
+      await supabase.from("lead_events").insert(eventRows);
+    } catch (e) {
+      logAltusError("DATABASE_ERROR", "lead_events insert failed after lead create", {
+        leadId,
+        reason: e instanceof Error ? e.message : "unknown",
+      });
     }
 
     return leadId;

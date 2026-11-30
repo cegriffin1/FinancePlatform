@@ -1,6 +1,7 @@
 /**
- * Versioned retirement-opportunity-v1 assessment definition.
- * Questions are configuration — not UI hard-codes.
+ * Retirement opportunity assessment definitions.
+ * v1 retained for historical compatibility.
+ * Active public quiz: retirement-opportunity-v2 (see retirementOpportunityV2.ts).
  */
 
 export type AssessmentStageKey =
@@ -22,13 +23,8 @@ export const ASSESSMENT_STAGE_LABELS: Record<AssessmentStageKey, string> = {
   CONTACT: "CONTACT",
 };
 
-/** US states for Q2 — configuration, not UI hard-codes. */
-export const US_STATES = [
-  "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
-  "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
-  "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
-  "VA","WA","WV","WI","WY","DC",
-] as const;
+import { US_STATES } from "@/application/retirement/usStates";
+export { US_STATES };
 
 export type AssessmentQuestionDef = {
   id: string;
@@ -507,8 +503,26 @@ export const RETIREMENT_OPPORTUNITY_V1 = {
   ] satisfies AssessmentQuestionDef[],
 };
 
-export function getApplicableQuestions(answers: Record<string, string>) {
-  return RETIREMENT_OPPORTUNITY_V1.questions.filter((q) => {
+export {
+  RETIREMENT_OPPORTUNITY_V2,
+  RETIREMENT_OPPORTUNITY_ARCHIVED_QUESTIONS,
+  isDisclosureDecline,
+} from "@/application/retirement/retirementOpportunityV2";
+
+import {
+  RETIREMENT_OPPORTUNITY_V2,
+} from "@/application/retirement/retirementOpportunityV2";
+
+/** Active public assessment (founder-approved v2). */
+export const ACTIVE_RETIREMENT_ASSESSMENT = RETIREMENT_OPPORTUNITY_V2;
+
+export function getApplicableQuestions(
+  answers: Record<string, string>,
+  definition: { questions: AssessmentQuestionDef[] } = RETIREMENT_OPPORTUNITY_V2,
+) {
+  return definition.questions.filter((q) => {
+    // Scheduler is a dedicated UI phase, not a card in the progressive engine.
+    if (q.id === "consultation_scheduler") return false;
     if (!q.condition) return true;
     const value = answers[q.condition.when_key];
     return Boolean(value && q.condition.when_values.includes(value));

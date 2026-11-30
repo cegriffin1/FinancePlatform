@@ -212,9 +212,17 @@ export function ensureDirectRetirementCampaign(): SimCampaign {
       existing.status = "active_simulation";
       existing.launched_at = existing.launched_at ?? new Date().toISOString();
     }
-    existing.qualification_template_key = "retirement-opportunity-v1";
-    existing.assessment_template_key = "retirement-opportunity-v1";
+    // Stamp active v2 keys without rewriting historical durable responses.
+    existing.qualification_template_key = "retirement-opportunity-v2";
+    existing.assessment_template_key = "retirement-opportunity-v2";
     existing.strategy = "Retirement";
+    existing.branding = {
+      ...existing.branding,
+      organization_name:
+        existing.branding?.organization_name === "ALTUS"
+          ? "Highwater Capital"
+          : existing.branding?.organization_name ?? "Highwater Capital",
+    };
     return existing;
   }
 
@@ -235,13 +243,13 @@ export function ensureDirectRetirementCampaign(): SimCampaign {
     budget_cents: null,
     template_id: null,
     branding: {
-      organization_name: "ALTUS",
+      organization_name: "Highwater Capital",
       custom_cta: "Start Assessment",
       thank_you_message:
-        "Thanks — your retirement profile is ready. An ALTUS specialist can follow up when you choose.",
+        "Thanks — your retirement profile is ready. A licensed professional can follow up when you choose.",
     },
-    qualification_template_key: "retirement-opportunity-v1",
-    assessment_template_key: "retirement-opportunity-v1",
+    qualification_template_key: "retirement-opportunity-v2",
+    assessment_template_key: "retirement-opportunity-v2",
     distribution_config: { method: "priority_tier", preferPremierForPriority: true },
     landing_headline: "Build Your Retirement Profile",
     landing_support:

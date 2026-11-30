@@ -610,38 +610,211 @@ export default function LeadDetailPage({
 
       <section className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4">
         <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--altus-text-secondary)]">
-          Retirement opportunity
+          Retirement assessment
         </p>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2 text-sm">
-          <Row label="Age band" value={lead.assessment_answers.age_range ?? "—"} />
-          <Row label="State" value={lead.state || lead.assessment_answers.state || "—"} />
-          <Row label="Employment" value={lead.assessment_answers.employment ?? "—"} />
-          <Row label="Retirement timeline" value={lead.assessment_answers.retirement_timing ?? "—"} />
-          <Row label="Investable assets" value={lead.assessment_answers.total_retirement_assets ?? "—"} />
-          <Row label="Potentially repositionable" value={lead.assessment_answers.repositionable_assets ?? "—"} />
-          <Row label="Asset locations" value={lead.assessment_answers.asset_location ?? "—"} />
-          <Row label="Existing annuity" value={lead.assessment_answers.existing_annuity ?? "—"} />
-          <Row label="Liquidity timeline" value={lead.assessment_answers.liquidity_timeline ?? "—"} />
-          <Row label="Primary objective" value={lead.assessment_answers.primary_objective ?? "—"} />
-          <Row label="Decision timeline" value={lead.assessment_answers.decision_timeline ?? "—"} />
+        <p className="mt-1 text-xs text-[var(--altus-text-secondary)]">
+          Definition{" "}
+          {lead.assessment_answers.assessment_definition_id ??
+            lead.assessment_answers.quiz_version ??
+            "—"}{" "}
+          · version {lead.assessment_answers.quiz_version ?? "—"}
+        </p>
+        <div className="mt-4 space-y-4 text-sm">
+          <AssessmentGroup title="Personal profile">
+            <Row
+              label="State"
+              value={
+                lead.state ||
+                lead.assessment_answers.state ||
+                lead.assessment_answers.state_of_residence ||
+                "—"
+              }
+            />
+            <Row
+              label="Age range"
+              value={
+                lead.assessment_answers.age_range ??
+                lead.assessment_answers.age_band ??
+                "—"
+              }
+            />
+            <Row label="Employment" value={lead.assessment_answers.employment ?? "—"} />
+            <Row
+              label="Retirement timeline"
+              value={
+                lead.assessment_answers.retirement_timing ??
+                lead.assessment_answers.retirement_timeline ??
+                "—"
+              }
+            />
+            <Row
+              label="Marital status"
+              value={lead.assessment_answers.marital_status ?? "—"}
+            />
+          </AssessmentGroup>
+          <AssessmentGroup title="Financial profile">
+            <Row
+              label="Investable / retirement assets"
+              value={lead.assessment_answers.total_retirement_assets ?? "—"}
+            />
+            <Row
+              label="Repositionable assets"
+              value={lead.assessment_answers.repositionable_assets ?? "—"}
+            />
+            <Row
+              label="Employer-held assets"
+              value={lead.assessment_answers.employer_assets ?? "—"}
+            />
+            <Row
+              label="Existing annuity"
+              value={lead.assessment_answers.existing_annuity ?? "—"}
+            />
+            <Row
+              label="Liquidity timeline"
+              value={lead.assessment_answers.liquidity_timeline ?? "—"}
+            />
+          </AssessmentGroup>
+          <AssessmentGroup title="Asset locations">
+            <Row
+              label="Locations"
+              value={
+                lead.assessment_answers.asset_location?.replace(/\|/g, ", ") ?? "—"
+              }
+            />
+          </AssessmentGroup>
+          <AssessmentGroup title="Retirement objectives">
+            <Row
+              label="Primary objective"
+              value={
+                lead.assessment_answers.primary_objective ??
+                lead.assessment_answers.primary_financial_goal ??
+                lead.assessment_answers.customer_interest ??
+                "—"
+              }
+            />
+            <Row
+              label="Income start"
+              value={lead.assessment_answers.income_start ?? "—"}
+            />
+            <Row
+              label="Desired monthly income"
+              value={lead.assessment_answers.desired_monthly_income ?? "—"}
+            />
+            <Row
+              label="Lifetime income importance"
+              value={lead.assessment_answers.lifetime_income_importance ?? "—"}
+            />
+            <Row
+              label="Existing guaranteed income"
+              value={lead.assessment_answers.existing_guaranteed_income ?? "—"}
+            />
+          </AssessmentGroup>
+          <AssessmentGroup title="Risk & growth preferences">
+            <Row
+              label="Principal protection"
+              value={lead.assessment_answers.principal_protection ?? "—"}
+            />
+            <Row
+              label="Growth participation"
+              value={lead.assessment_answers.growth_participation ?? "—"}
+            />
+            <Row
+              label="Market drop concern"
+              value={lead.assessment_answers.market_drop_concern ?? "—"}
+            />
+            <Row
+              label="Risk / growth preference"
+              value={lead.assessment_answers.risk_growth_preference ?? "—"}
+            />
+          </AssessmentGroup>
+          <AssessmentGroup title="Financial priorities (1–10)">
+            <Row
+              label="Inflation concern"
+              value={lead.assessment_answers.inflation_concern ?? "—"}
+            />
+            <Row
+              label="Liquidity importance"
+              value={lead.assessment_answers.liquidity_importance ?? "—"}
+            />
+            <Row
+              label="Legacy importance"
+              value={lead.assessment_answers.legacy_importance ?? "—"}
+            />
+          </AssessmentGroup>
+          <AssessmentGroup title="Contact & consent">
+            <Row
+              label="Preferred contact"
+              value={
+                lead.preferred_contact ??
+                lead.assessment_answers.preferred_contact_method ??
+                "—"
+              }
+            />
+            <Row
+              label="Base consent recorded"
+              value={lead.consent ? "Yes" : "No"}
+            />
+            <Row
+              label="Marketing consent"
+              value={
+                lead.assessment_answers.consent_marketing === "true" ||
+                lead.assessment_answers.consentMarketing === "true"
+                  ? "Yes"
+                  : lead.assessment_answers.consent_marketing === "false" ||
+                      lead.assessment_answers.consentMarketing === "false"
+                    ? "No"
+                    : "—"
+              }
+            />
+            <Row
+              label="Matching / share consent"
+              value={
+                lead.assessment_answers.consent_matching_share === "true" ||
+                lead.assessment_answers.consentMatchingShare === "true"
+                  ? "Yes"
+                  : "—"
+              }
+            />
+          </AssessmentGroup>
+          <AssessmentGroup title="Marketing attribution">
+            <Row
+              label="Source"
+              value={
+                lead.attribution?.utm_source ??
+                lead.ownership?.source ??
+                lead.attribution?.source ??
+                "—"
+              }
+            />
+            <Row
+              label="Medium"
+              value={lead.attribution?.utm_medium ?? "—"}
+            />
+            <Row
+              label="Campaign"
+              value={lead.attribution?.utm_campaign ?? "—"}
+            />
+          </AssessmentGroup>
         </div>
         <button
           type="button"
           className="mt-3 text-sm font-semibold text-[var(--altus-blue)]"
           onClick={() => setAssessmentOpen((o) => !o)}
         >
-          {assessmentOpen ? "Hide" : "View"} full assessment
+          {assessmentOpen ? "Hide" : "View"} raw assessment keys
         </button>
         {assessmentOpen ? (
           <div className="mt-3 space-y-2 border-t border-[var(--altus-border)] pt-3 text-sm">
             {Object.entries(lead.assessment_answers).map(([k, v]) => (
               <div key={k} className="flex justify-between gap-2">
                 <span className="text-[var(--altus-text-secondary)]">{k}</span>
-                <span className="font-semibold text-right">{v}</span>
+                <span className="font-semibold text-right">{String(v)}</span>
               </div>
             ))}
             <p className="text-xs text-[var(--altus-text-secondary)]">
               Self-reported unless setter verification status says otherwise.
+              Scoring is operational prioritization only — not underwriting or
+              product suitability.
             </p>
           </div>
         ) : null}
@@ -1106,6 +1279,23 @@ function Card({
       <h2 className="text-sm font-bold">{title}</h2>
       <div className="mt-2 space-y-1">{children}</div>
     </section>
+  );
+}
+
+function AssessmentGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-[var(--altus-border)]/80 bg-[var(--altus-soft)]/40 p-3">
+      <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--altus-text-secondary)]">
+        {title}
+      </p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">{children}</div>
+    </div>
   );
 }
 

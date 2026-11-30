@@ -33,7 +33,8 @@ export function getSyntheticIntakeSecret(): string | null {
 export function getSyntheticCampaignAllowlist(): SyntheticCampaignRef[] {
   const raw =
     process.env.ALTUS_STAGING_SYNTHETIC_CAMPAIGN_ALLOWLIST?.trim() ||
-    "altus-test-org-a/rhp-fl-life-consultations-1794593237353-16a847e9";
+    // Staging defaults: authorized life campaign + Highwater direct retirement assessment (synthetic only).
+    "altus-test-org-a/rhp-fl-life-consultations-1794593237353-16a847e9,altus/retirement-opportunity";
   return raw
     .split(",")
     .map((entry) => entry.trim())

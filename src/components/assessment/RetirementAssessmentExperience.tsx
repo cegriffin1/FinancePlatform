@@ -2,9 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { RetirementAssessmentEngine } from "@/application/retirement/RetirementAssessmentEngine";
-import { AppointmentPreferenceForm } from "@/components/assessment/AppointmentPreferenceForm";
 import { HighwaterResultsPanel } from "@/components/assessment/HighwaterResultsPanel";
 import { HighwaterMark } from "@/components/brand/HighwaterMark";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { cn } from "@/lib/cn";
 import { HIGHWATER_BRAND } from "@/domain/brand/highwater";
 import {
@@ -14,6 +14,13 @@ import {
   HIGHWATER_CONSENT_PRIVACY_NOTE,
   HIGHWATER_PUBLIC_CONSENT_VERSION,
 } from "@/domain/compliance/consent";
+import { readAcquisitionAttribution } from "@/lib/acquisition/attribution";
+import {
+  grantAnalyticsConsent,
+  looksLikeTestInquiry,
+  trackAcquisitionEvent,
+  trackAssessmentFunnelEvent,
+} from "@/lib/acquisition/analytics";
 
 export type RetirementAssessmentProps = {
   organizationSlug: string;
@@ -23,6 +30,11 @@ export type RetirementAssessmentProps = {
   trafficSource?: string;
   /** When true, renders inside homepage section (no full-page chrome). */
   embedded?: boolean;
+  /**
+   * Public Highwater navy/gold presentation. Does not change assessment logic.
+   * Default remains ALTUS blue so CRM/homepage embeds are unchanged.
+   */
+  visualTheme?: "altus" | "highwater";
 };
 
 type Phase =
@@ -30,6 +42,7 @@ type Phase =
   | "bridge_money"
   | "questions"
   | "contact"
+  | "schedule"
   | "analyzing"
   | "results"
   | "done";
@@ -49,56 +62,7 @@ function storageKey(org: string, campaign: string) {
 }
 
 function readAttribution(trafficSource?: string) {
-  const params = new URLSearchParams(window.location.search);
-  const hasPaidSignals = Boolean(
-    params.get("utm_source") ||
-      params.get("utm_medium") ||
-      params.get("utm_campaign") ||
-      params.get("utm_content") ||
-      params.get("utm_term") ||
-      params.get("altus_campaign_id") ||
-      params.get("altus_click_id") ||
-      params.get("fbclid") ||
-      params.get("gclid") ||
-      params.get("li_fat_id"),
-  );
-  // Homepage defaults to DIRECT_ASSESSMENT only when no paid/ad signals are present.
-  const useDirectDefaults =
-    trafficSource === "DIRECT_ASSESSMENT" && !hasPaidSignals;
-  return {
-    provider: useDirectDefaults
-      ? "direct"
-      : params.get("provider") || params.get("utm_source") || params.get("channel"),
-    utm_source: useDirectDefaults
-      ? "DIRECT_ASSESSMENT"
-      : params.get("utm_source"),
-    utm_medium: useDirectDefaults ? "direct" : params.get("utm_medium"),
-    utm_campaign: useDirectDefaults
-      ? "direct_assessment"
-      : params.get("utm_campaign"),
-    utm_content: params.get("utm_content"),
-    utm_term: params.get("utm_term"),
-    altus_campaign_id: params.get("altus_campaign_id"),
-    altus_click_id:
-      params.get("altus_click_id") ||
-      params.get("fbclid") ||
-      params.get("gclid") ||
-      params.get("li_fat_id"),
-    external_campaign_id:
-      params.get("campaign_id") || params.get("external_campaign_id"),
-    external_ad_set_id: params.get("adset_id") || params.get("ad_set_id"),
-    external_ad_id: params.get("ad_id"),
-    external_creative_id:
-      params.get("creative_id") || params.get("ad_creative_id"),
-    referrer: document.referrer || null,
-    source_channel: useDirectDefaults
-      ? "DIRECT_ASSESSMENT"
-      : params.get("channel") || params.get("utm_source") || "direct",
-    landing_page: window.location.pathname,
-    ad_provider: useDirectDefaults
-      ? "direct"
-      : params.get("provider") || params.get("utm_source"),
-  };
+  return readAcquisitionAttribution({ trafficSource });
 }
 
 export function RetirementAssessmentExperience(props: RetirementAssessmentProps) {
@@ -121,17 +85,21 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   const [honeypot, setHoneypot] = useState("");
   const [restored, setRestored] = useState(false);
   const [sliderDraft, setSliderDraft] = useState("5");
+  const [sliderInteracted, setSliderInteracted] = useState(false);
   const [multiDraft, setMultiDraft] = useState<string[]>([]);
   const [stateQuery, setStateQuery] = useState("");
   const [moneyBridgeSeen, setMoneyBridgeSeen] = useState(false);
   const [profile, setProfile] = useState<ConsumerProfile | null>(null);
   const [leadId, setLeadId] = useState<string | null>(null);
+  const [icsPath, setIcsPath] = useState<string | null>(null);
+  const [bookedSlotLabel, setBookedSlotLabel] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [sessionBootError, setSessionBootError] = useState<string | null>(null);
   const sessionInit = useRef(false);
 
   const current = engine.nextQuestion(answers);
   const stageMeta = engine.stageProgress(answers);
+  const pathMeta = engine.pathProgress(answers);
 
   async function createDurableSession(): Promise<boolean> {
     setSessionBootError(null);
@@ -280,7 +248,9 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
 
   useEffect(() => {
     if (current?.type === "slider") {
+      // Never treat the default thumb position as a confirmed answer.
       setSliderDraft(answers[current.id] || "5");
+      setSliderInteracted(Boolean(answers[current.id]));
     }
     if (current?.type === "multi") {
       const existing = answers[current.id];
@@ -296,6 +266,23 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
       setPhase("bridge_money");
     }
   }, [phase, current, moneyBridgeSeen]);
+
+  // First-party question_viewed (id only — never answer values).
+  useEffect(() => {
+    if (phase !== "questions" || !current) return;
+    trackAssessmentFunnelEvent("question_viewed", {
+      dedupeKey: `ret_view:${sessionId}:${current.id}`,
+      organization_slug: props.organizationSlug,
+      campaign_slug: props.campaignSlug,
+      question_id: current.id,
+    });
+  }, [
+    phase,
+    current?.id,
+    sessionId,
+    props.organizationSlug,
+    props.campaignSlug,
+  ]);
 
   async function patchSession(body: Record<string, unknown>) {
     if (!sessionId || !resumeToken) return;
@@ -326,6 +313,13 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     setError(null);
     setPhase("questions");
     await patchSession({ action: "start" });
+    trackAssessmentFunnelEvent("assessment_started", {
+      dedupeKey: `ret_start:${sessionId}`,
+      organization_slug: props.organizationSlug,
+      campaign_slug: props.campaignSlug,
+      template: engine.definition.key,
+      version: engine.definition.version,
+    });
     if (props.embedded) {
       document
         .getElementById("retirement-assessment")
@@ -334,9 +328,40 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   }
 
   async function finalizeAnswer(questionId: string, value: string, stage: string) {
-    const next = { ...answers, [questionId]: value };
+    let next = { ...answers, [questionId]: value };
+    // When primary objective changes, drop stale conditional branch answers.
+    if (questionId === "primary_objective") {
+      const branchIds = engine.definition.questions
+        .filter((q) => q.stage === "DYNAMIC_BRANCH")
+        .map((q) => q.id);
+      for (const id of branchIds) {
+        delete next[id];
+      }
+      next = { ...next, [questionId]: value };
+    }
+    // Keep only answers still on the applicable path (plus meta keys later).
+    const applicableIds = new Set(
+      engine.getOrderedQuestions(next).map((q) => q.id),
+    );
+    for (const key of Object.keys(next)) {
+      if (
+        key === "primary_objective" ||
+        key === questionId ||
+        applicableIds.has(key) ||
+        !engine.definition.questions.some((q) => q.id === key)
+      ) {
+        continue;
+      }
+      // Drop answers for questions no longer on this branch path.
+      if (engine.definition.questions.some((q) => q.id === key && q.condition)) {
+        delete next[key];
+      }
+    }
     setAnswers(next);
-    setHistory((h) => (h.includes(questionId) ? h : [...h, questionId]));
+    setHistory((h) => {
+      const base = h.includes(questionId) ? h : [...h, questionId];
+      return base.filter((id) => id === questionId || next[id] != null);
+    });
     const stageKey = stage as Parameters<typeof engine.isStageComplete>[0];
     const wasComplete = engine.isStageComplete(stageKey, answers);
     const nowComplete = engine.isStageComplete(stageKey, next);
@@ -346,14 +371,30 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
       value,
       stage: !wasComplete && nowComplete ? stage : null,
     });
+    trackAssessmentFunnelEvent("question_answered", {
+      dedupeKey: `ret_q:${sessionId}:${questionId}`,
+      organization_slug: props.organizationSlug,
+      campaign_slug: props.campaignSlug,
+      question_id: questionId,
+    });
     const following = engine.nextQuestion(next);
     if (!following) {
       setPhase("contact");
       await patchSession({ action: "contact_started" });
+      trackAssessmentFunnelEvent("assessment_completed", {
+        dedupeKey: `ret_done:${sessionId}`,
+        organization_slug: props.organizationSlug,
+        campaign_slug: props.campaignSlug,
+        template: engine.definition.key,
+      });
     }
   }
 
   function goBack() {
+    if (phase === "schedule") {
+      setPhase("contact");
+      return;
+    }
     if (phase === "contact") {
       setPhase("questions");
       return;
@@ -384,6 +425,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     consentEducation: boolean;
     consentMarketing: boolean;
     consentMatchingShare: boolean;
+    turnstileToken: string | null;
   }) {
     if (!sessionId || !resumeToken || !sessionReady) {
       setError(
@@ -404,13 +446,18 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
         body: JSON.stringify({
           organizationSlug: props.organizationSlug,
           campaignSlug: props.campaignSlug,
-          answers,
+          answers: {
+            ...answers,
+            quiz_version: engine.definition.version,
+            assessment_definition_id: engine.definition.key,
+            state: contact.state || answers.state,
+          },
           contact: {
             firstName: contact.firstName,
             lastName: contact.lastName,
             email: contact.email,
             phone: contact.phone,
-            state: contact.state,
+            state: contact.state || answers.state,
             preferredContact: contact.preferredContact,
             businessName: `${contact.firstName} ${contact.lastName}`.trim(),
             consent: true,
@@ -418,13 +465,13 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
             consentMarketing: contact.consentMarketing,
             consentMatchingShare: contact.consentMatchingShare,
           },
-          // Appointment preference is optional and collected after results.
           appointmentRequested: false,
           attribution: readAttribution(props.trafficSource),
           sessionId,
           resumeToken,
           honeypot,
           submissionStartedAt: startedAt,
+          turnstileToken: contact.turnstileToken,
         }),
       });
       const json = await response.json();
@@ -433,7 +480,27 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
       setLeadId(json.leadId ?? null);
       setPreferredContact(contact.preferredContact);
       setAppointmentRequested(false);
-      setPhase("analyzing");
+      if (
+        !looksLikeTestInquiry({
+          email: contact.email,
+          lastName: contact.lastName,
+        })
+      ) {
+        grantAnalyticsConsent();
+        trackAcquisitionEvent("generate_lead", {
+          dedupeKey: `ret_lead:${sessionId}`,
+          organization_slug: props.organizationSlug,
+          campaign_slug: props.campaignSlug,
+          template: engine.definition.key,
+        });
+        trackAssessmentFunnelEvent("contact_submitted", {
+          dedupeKey: `ret_contact:${sessionId}`,
+          organization_slug: props.organizationSlug,
+          campaign_slug: props.campaignSlug,
+        });
+      }
+      // Q20 — consultation scheduler (not counted as a quiz question).
+      setPhase("schedule");
       try {
         sessionStorage.removeItem(
           storageKey(props.organizationSlug, props.campaignSlug),
@@ -441,7 +508,6 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
       } catch {
         // ignore
       }
-      window.setTimeout(() => setPhase("results"), 1600);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Submission failed");
     } finally {
@@ -505,13 +571,14 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
 
   const progress = useMemo(() => {
     if (phase === "intro") return 4;
-    if (phase === "bridge_money") return Math.max(8, stageMeta.percent);
-    if (phase === "questions") return Math.max(8, stageMeta.percent);
-    if (phase === "contact") return 88;
+    if (phase === "bridge_money") return Math.max(8, pathMeta.percent);
+    if (phase === "questions") return Math.max(8, pathMeta.percent);
+    if (phase === "contact") return 90;
+    if (phase === "schedule") return 96;
     if (phase === "analyzing") return 93;
     if (phase === "results") return 97;
     return 100;
-  }, [phase, stageMeta.percent]);
+  }, [phase, pathMeta.percent]);
 
   const stateOptions =
     current?.id === "state"
@@ -520,9 +587,15 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
         )
       : current?.display_options ?? [];
 
-  const shellClass = props.embedded
-    ? "w-full"
-    : "min-h-screen bg-[linear-gradient(180deg,#f4f7fb_0%,#eef3f9_40%,#f8fafc_100%)]";
+  const highwaterTheme = props.visualTheme === "highwater";
+  const shellClass = cn(
+    props.embedded
+      ? "w-full"
+      : highwaterTheme
+        ? "hw-assessment-theme min-h-screen bg-[linear-gradient(180deg,var(--hw-ivory)_0%,#ffffff_42%,var(--hw-ivory)_100%)]"
+        : "min-h-screen bg-[linear-gradient(180deg,#f4f7fb_0%,#eef3f9_40%,#f8fafc_100%)]",
+    highwaterTheme && props.embedded && "hw-assessment-theme",
+  );
 
   const mainClass = props.embedded
     ? "mx-auto max-w-[720px] px-0 py-2"
@@ -556,11 +629,18 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
               <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
                 {phase === "contact"
                   ? "CONTACT"
-                  : phase === "bridge_money"
-                    ? "YOUR MONEY"
-                    : stageMeta.stage_label}
+                  : phase === "schedule"
+                    ? "QUESTION 20 · SCHEDULER"
+                    : phase === "bridge_money"
+                      ? "YOUR MONEY"
+                      : phase === "questions"
+                        ? `QUESTION ${pathMeta.displayIndex} OF ${pathMeta.total}`
+                        : stageMeta.stage_label}
               </p>
-              {(history.length > 0 || phase === "contact" || phase === "bridge_money") && (
+              {(history.length > 0 ||
+                phase === "contact" ||
+                phase === "schedule" ||
+                phase === "bridge_money") && (
                 <button
                   type="button"
                   onClick={goBack}
@@ -692,19 +772,26 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
                   max={10}
                   value={sliderDraft}
                   aria-labelledby="question-prompt"
-                  onChange={(e) => setSliderDraft(e.target.value)}
+                  onChange={(e) => {
+                    setSliderDraft(e.target.value);
+                    setSliderInteracted(true);
+                  }}
                   className="w-full accent-[var(--altus-blue)]"
                 />
                 <div className="flex items-center justify-between text-xs font-semibold text-[var(--altus-text-secondary)]">
                   <span>1 — Low</span>
                   <span className="text-2xl font-bold text-[var(--altus-blue)]">
-                    {sliderDraft}
+                    {sliderInteracted ? sliderDraft : "—"}
                   </span>
                   <span>10 — High</span>
                 </div>
+                <p className="text-xs text-[var(--altus-text-secondary)]">
+                  Move the slider to set your rating, then continue.
+                </p>
                 <button
                   type="button"
-                  className="min-h-12 w-full rounded-md bg-[var(--altus-blue)] px-4 py-3 text-sm font-semibold text-white"
+                  disabled={!sliderInteracted}
+                  className="min-h-12 w-full rounded-md bg-[var(--altus-blue)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
                   onClick={() =>
                     void finalizeAnswer(current.id, sliderDraft, current.stage)
                   }
@@ -771,7 +858,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
                   className={cn(
                     "gap-2",
                     current.id === "state"
-                      ? "grid max-h-72 grid-cols-6 overflow-y-auto sm:grid-cols-8"
+                      ? "grid max-h-80 grid-cols-1 overflow-y-auto sm:grid-cols-2"
                       : "space-y-2",
                   )}
                   role="radiogroup"
@@ -788,7 +875,6 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
                       }
                       className={cn(
                         "min-h-12 rounded-[12px] border px-4 py-3 text-left text-sm font-semibold transition hover:border-[var(--altus-blue)] hover:bg-[var(--altus-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--altus-blue)]",
-                        current.id === "state" && "px-2 py-2.5 text-center text-xs",
                         current.id === "primary_objective" && "min-h-[4.5rem]",
                         answers[current.id] === option.value
                           ? "border-[var(--altus-blue)] bg-[var(--altus-soft)] text-[var(--altus-blue)]"
@@ -823,6 +909,58 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
           />
         )}
 
+        {phase === "schedule" && sessionId && resumeToken && leadId ? (
+          <ConsultationSchedulerStep
+            questionLabel="When would you like to schedule your free consultation?"
+            organizationSlug={props.organizationSlug}
+            campaignSlug={props.campaignSlug}
+            sessionId={sessionId}
+            resumeToken={resumeToken}
+            leadId={leadId}
+            preferredContact={preferredContact}
+            onBooked={(result) => {
+              setAppointmentRequested(true);
+              setIcsPath(result.icsPath);
+              setBookedSlotLabel(result.label);
+              setAppointmentConfirmedMessage(
+                result.confirmed
+                  ? `Consultation reserved for ${result.label}.`
+                  : result.message,
+              );
+              void patchSession({
+                action: "answer",
+                questionId: "consultation_scheduler",
+                value: result.label,
+              });
+              trackAssessmentFunnelEvent(
+                result.confirmed ? "appointment_confirmed" : "appointment_requested",
+                {
+                  dedupeKey: `ret_appt:${leadId}:${result.label}`,
+                  organization_slug: props.organizationSlug,
+                  campaign_slug: props.campaignSlug,
+                  confirmed: result.confirmed,
+                },
+              );
+              if (result.confirmed) {
+                trackAcquisitionEvent("appointment_booked", {
+                  dedupeKey: `ret_appt_ga:${leadId}`,
+                  organization_slug: props.organizationSlug,
+                  campaign_slug: props.campaignSlug,
+                });
+              }
+              setPhase("done");
+            }}
+            onSkip={(message) => {
+              setAppointmentRequested(false);
+              setAppointmentConfirmedMessage(message);
+              setPhase("done");
+            }}
+            onFallbackRequest={async (input) => {
+              await submitAppointmentPreference(input);
+            }}
+          />
+        ) : null}
+
         {phase === "analyzing" && (
           <section className="rounded-[16px] border border-[var(--altus-border)] bg-white p-10 text-center shadow-[var(--altus-shadow)]">
             <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
@@ -841,47 +979,48 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
           </section>
         )}
 
-        {phase === "results" && profile && (
-          <HighwaterResultsPanel profile={profile}>
-            <AppointmentPreferenceForm
-              defaultContact={preferredContact}
-              submitting={appointmentSubmitting}
-              error={appointmentError}
-              onSubmit={submitAppointmentPreference}
-              onSkip={() => setPhase("done")}
-            />
-          </HighwaterResultsPanel>
-        )}
+        {phase === "results" && profile ? (
+          <HighwaterResultsPanel profile={profile} />
+        ) : null}
 
-        {phase === "done" && profile && (
-          <HighwaterResultsPanel profile={profile}>
-            <section className="rounded-[18px] border border-[var(--altus-border)] bg-white p-6 shadow-[var(--altus-shadow)] md:p-8">
-              <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
-                THANK YOU
+        {phase === "done" && (
+          <section className="rounded-[18px] border border-[var(--altus-border)] bg-white p-6 shadow-[var(--altus-shadow)] md:p-8">
+            <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
+              THANK YOU
+            </p>
+            <h3 className="mt-2 text-xl font-bold text-[var(--altus-text)]">
+              {appointmentRequested
+                ? "Consultation request received"
+                : "Request received"}
+            </h3>
+            {bookedSlotLabel ? (
+              <p className="mt-3 text-sm font-semibold text-[var(--altus-blue)]">
+                Scheduled for {bookedSlotLabel}
               </p>
-              <h3 className="mt-2 text-xl font-bold text-[var(--altus-text)]">
-                {appointmentRequested
-                  ? "Preferred time request received"
-                  : "Your educational summary is ready"}
-              </h3>
-              {appointmentRequested ? (
-                <p className="mt-3 text-sm font-semibold text-[var(--altus-blue)]">
-                  {appointmentConfirmedMessage ||
-                    "Preference received. This is a request only — not a confirmed appointment, and no advisor has been assigned yet."}
-                </p>
-              ) : (
-                <p className="mt-3 text-sm text-[var(--altus-text-secondary)]">
-                  {props.thankYou ||
-                    "Thanks — you can request a conversation anytime after reviewing your educational summary."}
-                </p>
-              )}
-              <p className="mt-4 text-xs leading-relaxed text-[var(--altus-text-secondary)]">
-                Highwater Capital will follow up using your preferred contact method
-                when appropriate. Matching depends on eligibility and consent — never
-                automatic assignment.
-              </p>
-            </section>
-          </HighwaterResultsPanel>
+            ) : null}
+            <p className="mt-3 text-sm text-[var(--altus-text-secondary)]">
+              {appointmentConfirmedMessage ||
+                props.thankYou ||
+                "Thanks — a licensed professional will follow up according to your contact preferences when appropriate."}
+            </p>
+            {icsPath ? (
+              <a
+                href={icsPath}
+                className="mt-5 inline-flex min-h-11 items-center justify-center rounded-md bg-[var(--altus-blue)] px-4 py-2.5 text-sm font-semibold text-white"
+              >
+                Download Apple Calendar invite (.ics)
+              </a>
+            ) : null}
+            <p className="mt-3 text-xs leading-relaxed text-[var(--altus-text-secondary)]">
+              .ics files work with Apple Calendar. This is not automatic iCloud
+              sync until calendar connection is implemented and tested.
+            </p>
+            {profile ? (
+              <div className="mt-6">
+                <HighwaterResultsPanel profile={profile} />
+              </div>
+            ) : null}
+          </section>
         )}
       </div>
     </div>
@@ -905,10 +1044,15 @@ function ContactForm({
     consentEducation: boolean;
     consentMarketing: boolean;
     consentMatchingShare: boolean;
+    turnstileToken: string | null;
   }) => Promise<void>;
   submitting: boolean;
   error: string | null;
 }) {
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileSiteKey =
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -922,6 +1066,7 @@ function ContactForm({
       consentEducation: form.get("consentEducation") === "on",
       consentMarketing: form.get("consentMarketing") === "on",
       consentMatchingShare: form.get("consentMatchingShare") === "on",
+      turnstileToken,
     });
   }
 
@@ -931,10 +1076,10 @@ function ContactForm({
       onSubmit={(e) => void handleSubmit(e)}
     >
       <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
-        YOUR EDUCATIONAL SUMMARY IS READY
+        CONTACT &amp; CONSENT
       </p>
       <h2 className="mt-2 text-xl font-bold text-[var(--altus-text)] md:text-2xl">
-        Tell us where to send your Highwater Capital summary.
+        How should we reach you before scheduling?
       </h2>
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         {[
@@ -1040,6 +1185,16 @@ function ContactForm({
         </p>
       </fieldset>
 
+      {turnstileSiteKey ? (
+        <div className="mt-5">
+          <TurnstileWidget
+            siteKey={turnstileSiteKey}
+            action="public_lead_submit"
+            onToken={setTurnstileToken}
+          />
+        </div>
+      ) : null}
+
       {error ? (
         <p className="mt-3 text-sm text-red-700" role="alert">
           {error}
@@ -1050,8 +1205,324 @@ function ContactForm({
         disabled={submitting}
         className="mt-6 min-h-12 w-full rounded-md bg-[var(--altus-blue)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
       >
-        {submitting ? "Saving…" : "View my educational summary"}
+        {submitting ? "Saving…" : "Continue to consultation scheduling"}
       </button>
     </form>
+  );
+}
+
+function ConsultationSchedulerStep(props: {
+  questionLabel: string;
+  organizationSlug: string;
+  campaignSlug: string;
+  sessionId: string;
+  resumeToken: string;
+  leadId: string;
+  preferredContact: string;
+  onBooked: (result: {
+    icsPath: string | null;
+    label: string;
+    confirmed: boolean;
+    message: string;
+  }) => void;
+  onSkip: (message: string) => void;
+  onFallbackRequest: (input: {
+    preferredDate: string;
+    preferredTime: string;
+    timeZone: string;
+    preferredContact: string;
+  }) => Promise<void>;
+}) {
+  const [duration, setDuration] = useState<30 | 60>(30);
+  const [timeZone, setTimeZone] = useState("America/New_York");
+  const [slots, setSlots] = useState<
+    Array<{ date: string; time: string; timeZone: string; label: string }>
+  >([]);
+  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedTime, setSelectedTime] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const dates = useMemo(
+    () => [...new Set(slots.map((s) => s.date))],
+    [slots],
+  );
+  const timesForDate = useMemo(
+    () => slots.filter((s) => s.date === selectedDate),
+    [slots, selectedDate],
+  );
+
+  async function loadSlots(nextDuration: 30 | 60, zone: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/public/appointment-slots?durationMinutes=${nextDuration}&timeZone=${encodeURIComponent(zone)}`,
+      );
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Unable to load times");
+      const nextSlots = Array.isArray(json.slots) ? json.slots : [];
+      setSlots(nextSlots);
+      setSelectedDate("");
+      setSelectedTime("");
+      if (nextSlots.length === 0) {
+        setError(
+          "No eligible consultation times are currently available. You can submit a preference request or continue with education only.",
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load times");
+      setSlots([]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadSlots(30, timeZone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- boot once
+  }, []);
+
+  async function confirmBooking() {
+    if (!selectedDate || !selectedTime) {
+      setError("Select both a date and an available time to confirm.");
+      return;
+    }
+    const slot = slots.find(
+      (s) => s.date === selectedDate && s.time === selectedTime,
+    );
+    if (!slot) {
+      setError("That time is no longer available. Choose another slot.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      // Re-fetch slots to revalidate availability before confirm.
+      const refresh = await fetch(
+        `/api/public/appointment-slots?durationMinutes=${duration}&timeZone=${encodeURIComponent(timeZone)}`,
+      );
+      const refreshJson = await refresh.json();
+      const fresh: Array<{ date: string; time: string }> = Array.isArray(
+        refreshJson.slots,
+      )
+        ? refreshJson.slots
+        : [];
+      const stillOpen = fresh.some(
+        (s) => s.date === slot.date && s.time === slot.time,
+      );
+      if (!stillOpen) {
+        setError("That slot was just taken. Please select another time.");
+        setSlots(Array.isArray(refreshJson.slots) ? refreshJson.slots : []);
+        setSelectedTime("");
+        return;
+      }
+
+      const res = await fetch("/api/public/appointment-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationSlug: props.organizationSlug,
+          campaignSlug: props.campaignSlug,
+          sessionId: props.sessionId,
+          resumeToken: props.resumeToken,
+          leadId: props.leadId,
+          preferredDate: slot.date,
+          preferredTime: slot.time,
+          timeZone: slot.timeZone || timeZone,
+          durationMinutes: duration,
+          preferredContact: props.preferredContact,
+          action: "request",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Unable to book");
+      props.onBooked({
+        icsPath: typeof json.icsPath === "string" ? json.icsPath : null,
+        label: slot.label,
+        confirmed: Boolean(json.confirmed ?? true),
+        message:
+          json.message ||
+          "Consultation preference saved. Your agent will confirm final details.",
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to book");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section
+      id="consultation-scheduler"
+      className="rounded-[16px] border border-[var(--altus-border)] bg-white p-6 shadow-[var(--altus-shadow)] md:p-8"
+    >
+      <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
+        QUESTION 20
+      </p>
+      <h2 className="mt-2 text-xl font-bold text-[var(--altus-text)] md:text-2xl">
+        {props.questionLabel}
+      </h2>
+      <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+        Default duration 30 minutes (configurable). Times shown use verified
+        availability — unavailable slots are omitted. Not automatic iCloud sync.
+      </p>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {([30, 60] as const).map((mins) => (
+          <button
+            key={mins}
+            type="button"
+            className={`min-h-11 rounded-md px-4 text-sm font-semibold ${
+              duration === mins
+                ? "bg-[var(--altus-blue)] text-white"
+                : "border border-[var(--altus-border)]"
+            }`}
+            onClick={() => {
+              setDuration(mins);
+              void loadSlots(mins, timeZone);
+            }}
+          >
+            {mins} minutes
+          </button>
+        ))}
+      </div>
+
+      <label className="mt-4 block space-y-1 text-sm font-semibold">
+        Your time zone
+        <select
+          className="min-h-11 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2 text-sm font-normal"
+          value={timeZone}
+          onChange={(e) => {
+            const zone = e.target.value;
+            setTimeZone(zone);
+            void loadSlots(duration, zone);
+          }}
+        >
+          {[
+            "America/New_York",
+            "America/Chicago",
+            "America/Denver",
+            "America/Los_Angeles",
+            "America/Phoenix",
+          ].map((tz) => (
+            <option key={tz} value={tz}>
+              {tz.replace(/_/g, " ")}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="mt-4 block space-y-1 text-sm font-semibold">
+        Consultation date
+        <input
+          type="date"
+          className="min-h-11 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2 text-sm font-normal"
+          value={selectedDate}
+          min={dates[0]}
+          max={dates[dates.length - 1]}
+          list="available-consultation-dates"
+          onChange={(e) => {
+            setSelectedDate(e.target.value);
+            setSelectedTime("");
+          }}
+          required
+        />
+        <datalist id="available-consultation-dates">
+          {dates.map((d) => (
+            <option key={d} value={d} />
+          ))}
+        </datalist>
+      </label>
+
+      <fieldset className="mt-4">
+        <legend className="text-sm font-semibold">Available times</legend>
+        {!selectedDate ? (
+          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+            Choose a date to see open times.
+          </p>
+        ) : timesForDate.length === 0 ? (
+          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+            No open times on this date. Pick another date or use a preference
+            request below.
+          </p>
+        ) : (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {timesForDate.map((s) => {
+              const selected = selectedTime === s.time;
+              return (
+                <button
+                  key={`${s.date}|${s.time}`}
+                  type="button"
+                  onClick={() => setSelectedTime(s.time)}
+                  className={`min-h-11 rounded-[10px] border px-3 py-2 text-sm font-semibold ${
+                    selected
+                      ? "border-[var(--altus-blue)] bg-[var(--altus-soft)] text-[var(--altus-blue)]"
+                      : "border-[var(--altus-border)]"
+                  }`}
+                >
+                  {s.time}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
+
+      {error ? (
+        <p className="mt-3 text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button
+          type="button"
+          disabled={busy || !selectedDate || !selectedTime}
+          onClick={() => void confirmBooking()}
+          className="min-h-12 rounded-md bg-[var(--altus-blue)] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? "Confirming…" : "Confirm My Consultation"}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            props.onSkip(
+              "No appointment confirmed. Educational follow-up only — an agent may contact you based on your consent preferences.",
+            )
+          }
+          className="min-h-12 rounded-md border border-[var(--altus-border)] px-5 py-3 text-sm font-semibold"
+        >
+          Continue without booking
+        </button>
+      </div>
+
+      {slots.length === 0 ? (
+        <div className="mt-6 rounded-[12px] border border-[var(--altus-border)] bg-[var(--altus-soft)] p-4">
+          <p className="text-sm font-semibold text-[var(--altus-text)]">
+            Prefer a different time?
+          </p>
+          <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
+            Submit a preference request (not a confirmed booking) or continue
+            education-only.
+          </p>
+          <button
+            type="button"
+            className="mt-3 min-h-11 rounded-md border border-[var(--altus-border)] bg-white px-4 text-sm font-semibold"
+            onClick={() =>
+              void props.onFallbackRequest({
+                preferredDate: selectedDate || new Date().toISOString().slice(0, 10),
+                preferredTime: selectedTime || "10:00",
+                timeZone,
+                preferredContact: props.preferredContact,
+              })
+            }
+          >
+            Submit preference request
+          </button>
+        </div>
+      ) : null}
+    </section>
   );
 }

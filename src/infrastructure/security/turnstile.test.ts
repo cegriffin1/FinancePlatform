@@ -7,6 +7,7 @@ describe("turnstile gates", () => {
     delete process.env.TURNSTILE_SECRET_KEY;
     delete process.env.ALTUS_TURNSTILE_MODE;
     delete process.env.HIGHWATER_PUBLIC_LAUNCH;
+    delete process.env.ALTUS_ENVIRONMENT;
   });
 
   it("does not require turnstile for synthetic requests", async () => {
@@ -63,5 +64,74 @@ describe("turnstile gates", () => {
       expect(result.code).toBe("BOT_PROTECTION_UNAVAILABLE");
       expect(result.reason).toMatch(/test keys/i);
     }
+  });
+
+  it("rejects missing token when required", async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAG_test_site";
+    process.env.TURNSTILE_SECRET_KEY = "0x4AAAAAAG_test_secret_value";
+    const { verifyTurnstileToken } = await import("./turnstile");
+    const result = await verifyTurnstileToken({
+      token: null,
+      required: true,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toMatch(/Missing or invalid/i);
+  });
+
+  it("rejects invalid / expired Cloudflare responses", async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAG_test_site";
+    process.env.TURNSTILE_SECRET_KEY = "0x4AAAAAAG_test_secret_value";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: false,
+        "error-codes": ["timeout-or-duplicate"],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { verifyTurnstileToken, resetTurnstileTokenReplayCacheForTests } =
+      await import("./turnstile");
+    resetTurnstileTokenReplayCacheForTests();
+    const result = await verifyTurnstileToken({
+      token: "expired-or-bad-token",
+      required: true,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toMatch(/invalid, expired, or already used/i);
+    }
+  });
+
+  it("rejects replayed tokens in the same process after success", async () => {
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAG_test_site";
+    process.env.TURNSTILE_SECRET_KEY = "0x4AAAAAAG_test_secret_value";
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, action: "public_lead_submit" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { verifyTurnstileToken, resetTurnstileTokenReplayCacheForTests } =
+      await import("./turnstile");
+    resetTurnstileTokenReplayCacheForTests();
+    const first = await verifyTurnstileToken({
+      token: "one-time-token-abc",
+      required: true,
+      expectedAction: "public_lead_submit",
+    });
+    expect(first.ok).toBe(true);
+    const replay = await verifyTurnstileToken({
+      token: "one-time-token-abc",
+      required: true,
+      expectedAction: "public_lead_submit",
+    });
+    expect(replay.ok).toBe(false);
+    if (!replay.ok) expect(replay.reason).toMatch(/already used/i);
+  });
+
+  it("never treats mode=off as skip while public launch is open", async () => {
+    process.env.HIGHWATER_PUBLIC_LAUNCH = "open";
+    process.env.ALTUS_TURNSTILE_MODE = "off";
+    const { isTurnstileRequiredForRequest } = await import("./turnstile");
+    expect(isTurnstileRequiredForRequest()).toBe(true);
   });
 });

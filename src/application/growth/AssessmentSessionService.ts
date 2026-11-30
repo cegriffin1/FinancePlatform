@@ -5,7 +5,8 @@ import {
   type AssessmentSession,
 } from "@/application/growth/simulationStore";
 import { ProfileCompletenessService } from "@/application/retirement/ProfileCompletenessService";
-import { RETIREMENT_OPPORTUNITY_V1 } from "@/application/retirement/assessmentDefinition";
+import { ACTIVE_RETIREMENT_ASSESSMENT } from "@/application/retirement/assessmentDefinition";
+import { pruneStaleBranchAnswers } from "@/application/retirement/pruneStaleBranchAnswers";
 import { recordAssessmentStart } from "@/application/growth/campaignService";
 
 export type AssessmentAttributionInput = {
@@ -15,8 +16,14 @@ export type AssessmentAttributionInput = {
   utm_campaign?: string | null;
   utm_content?: string | null;
   utm_term?: string | null;
+  channel?: string | null;
   altus_campaign_id?: string | null;
   altus_click_id?: string | null;
+  gclid?: string | null;
+  gbraid?: string | null;
+  wbraid?: string | null;
+  fbclid?: string | null;
+  li_fat_id?: string | null;
   external_campaign_id?: string | null;
   external_ad_set_id?: string | null;
   external_ad_id?: string | null;
@@ -24,6 +31,7 @@ export type AssessmentAttributionInput = {
   referrer?: string | null;
   source_channel?: string | null;
   landing_page?: string | null;
+  ad_provider?: string | null;
 };
 
 function newResumeToken() {
@@ -64,8 +72,9 @@ export class AssessmentSessionService {
       organization_slug: input.organization_slug,
       campaign_slug: input.campaign_slug,
       assessment_definition_id:
-        input.assessment_definition_id ?? RETIREMENT_OPPORTUNITY_V1.key,
-      assessment_version: input.assessment_version ?? RETIREMENT_OPPORTUNITY_V1.version,
+        input.assessment_definition_id ?? ACTIVE_RETIREMENT_ASSESSMENT.key,
+      assessment_version:
+        input.assessment_version ?? ACTIVE_RETIREMENT_ASSESSMENT.version,
       resume_token: newResumeToken(),
       attribution: {
         provider: input.attribution.provider ?? null,
@@ -74,9 +83,15 @@ export class AssessmentSessionService {
         utm_campaign: input.attribution.utm_campaign ?? null,
         utm_content: input.attribution.utm_content ?? null,
         utm_term: input.attribution.utm_term ?? null,
+        channel: input.attribution.channel ?? null,
         altus_campaign_id:
           input.attribution.altus_campaign_id ?? input.campaign_id,
         altus_click_id: input.attribution.altus_click_id ?? null,
+        gclid: input.attribution.gclid ?? null,
+        gbraid: input.attribution.gbraid ?? null,
+        wbraid: input.attribution.wbraid ?? null,
+        fbclid: input.attribution.fbclid ?? null,
+        li_fat_id: input.attribution.li_fat_id ?? null,
         external_campaign_id: input.attribution.external_campaign_id ?? null,
         external_ad_set_id: input.attribution.external_ad_set_id ?? null,
         external_ad_id: input.attribution.external_ad_id ?? null,
@@ -84,6 +99,7 @@ export class AssessmentSessionService {
         referrer: input.attribution.referrer ?? null,
         source_channel: input.attribution.source_channel ?? null,
         landing_page: input.attribution.landing_page ?? null,
+        ad_provider: input.attribution.ad_provider ?? null,
         first_touch_at: now,
       },
       answers: {},
@@ -149,7 +165,11 @@ export class AssessmentSessionService {
     if (session.status === "completed") return session;
 
     const previous = session.answers[questionId];
-    session.answers = { ...session.answers, [questionId]: value };
+    let nextAnswers = { ...session.answers, [questionId]: value };
+    if (questionId === "primary_objective") {
+      nextAnswers = pruneStaleBranchAnswers(nextAnswers);
+    }
+    session.answers = nextAnswers;
     session.last_completed_question = questionId;
     if (stage) session.last_completed_stage = stage;
     session.completion_percentage = new ProfileCompletenessService().calculate(

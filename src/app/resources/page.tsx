@@ -44,7 +44,7 @@ export default function ResourcesPage() {
         </div>
         <div className="mt-12 flex flex-wrap gap-3">
           <Link
-            href="/#retirement-quiz"
+            href="/#retirement-assessment"
             className="min-h-11 rounded-md bg-[var(--hw-navy,#0B3A5B)] px-4 py-2.5 text-sm font-semibold text-white"
           >
             Start the free quiz

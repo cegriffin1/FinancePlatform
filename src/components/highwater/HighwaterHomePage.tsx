@@ -5,6 +5,7 @@ import { HighwaterHeroSlideshow } from "@/components/highwater/HighwaterHeroSlid
 import { HwCard } from "@/components/highwater/ui/HwCard";
 import { HwIcon, type HwIconName } from "@/components/highwater/ui/HwIcon";
 import { hwLinkButtonClass } from "@/components/highwater/ui/HwButton";
+import { isRetirementAssessmentPubliclyEnabled } from "@/lib/retirementIntakeConfig";
 
 const HERO_SLIDES = [
   {
@@ -52,6 +53,16 @@ const BENEFITS: Array<{
 ];
 
 export function HighwaterHomePage() {
+  // Until founder enables retirement intake, do not send visitors into a
+  // submission journey that will fail allowlist / legal gates.
+  const retirementIntakeOpen = isRetirementAssessmentPubliclyEnabled();
+  const primaryHref = retirementIntakeOpen
+    ? "/assessment/retirement"
+    : "#retirement-assessment";
+  const primaryLabel = retirementIntakeOpen
+    ? "Start My Free Retirement Assessment"
+    : "Learn About the Retirement Assessment";
+
   return (
     <>
       <section className="relative min-h-[min(92vh,920px)] overflow-hidden">
@@ -68,12 +79,9 @@ export function HighwaterHomePage() {
             your next chapter.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
-            <a
-              href="#retirement-quiz"
-              className={hwLinkButtonClass("on-dark")}
-            >
-              Start My Free Retirement Quiz
-            </a>
+            <Link href={primaryHref} className={hwLinkButtonClass("on-dark")}>
+              {primaryLabel}
+            </Link>
             <Link
               href="/retirement"
               className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/45 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
@@ -85,8 +93,57 @@ export function HighwaterHomePage() {
             Educational information only. Not individualized financial, tax, or
             investment advice. Licensed insurance services for authorized
             campaigns are provided by RHP Insurance. No ALTUS account is
-            required to take the quiz.
+            required to take the assessment when it is publicly available.
           </p>
+        </div>
+      </section>
+
+      <section
+        id="retirement-assessment"
+        className="scroll-mt-24 border-y border-[var(--hw-border)]/80 bg-[color-mix(in_srgb,var(--hw-ivory)_55%,white)]"
+        aria-labelledby="retirement-assessment-heading"
+      >
+        <div className="mx-auto max-w-[760px] px-5 py-14 md:py-20">
+          <p className="hw-label">Primary retirement assessment</p>
+          <h2
+            id="retirement-assessment-heading"
+            className="mt-3 text-3xl text-[var(--hw-navy)] md:text-4xl"
+          >
+            Build your retirement opportunity profile
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
+            A guided 20-question educational assessment — one question at a
+            time — covering your state, goals, assets, priorities, and
+            consultation scheduling. No ALTUS account required.
+          </p>
+          <div className="mt-8">
+            <HwCard variant="gold" as="div" className="md:p-8">
+              <HwIcon name="retirementIncome" well />
+              <h3 className="mt-5 text-xl text-[var(--hw-navy)]">
+                Free retirement assessment
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-[var(--hw-slate)]">
+                {retirementIntakeOpen
+                  ? "Answer applicable questions at your pace. Your responses help a licensed professional prepare — this is educational information, not personalized financial advice."
+                  : "The full assessment is engineered and ready. Public lead collection opens only after Highwater authorization (licensing, consent, legal documents, and campaign allowlist). Explore retirement education below while intake remains gated."}
+              </p>
+              {retirementIntakeOpen ? (
+                <Link
+                  href="/assessment/retirement"
+                  className={`${hwLinkButtonClass("primary")} mt-6`}
+                >
+                  Start the assessment
+                </Link>
+              ) : (
+                <Link
+                  href="/retirement"
+                  className={`${hwLinkButtonClass("primary")} mt-6`}
+                >
+                  Explore retirement education
+                </Link>
+              )}
+            </HwCard>
+          </div>
         </div>
       </section>
 

@@ -46,6 +46,16 @@ describe("staging synthetic intake", () => {
     ).toBe(false);
   });
 
+  it("defaults include Highwater direct retirement for staging synthetic tests", () => {
+    delete process.env.ALTUS_STAGING_SYNTHETIC_CAMPAIGN_ALLOWLIST;
+    expect(
+      isSyntheticCampaignAllowlisted({
+        organizationSlug: "altus",
+        campaignSlug: "retirement-opportunity",
+      }),
+    ).toBe(true);
+  });
+
   it("mints and verifies a campaign-scoped token", async () => {
     const token = await mintSyntheticIntakeToken({
       organizationSlug: "altus-test-org-a",

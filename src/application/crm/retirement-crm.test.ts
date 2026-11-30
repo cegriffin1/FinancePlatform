@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { resetSimStore, getSimStore } from "@/application/growth/simulationStore";
 import { createSimCampaign, launchSimCampaign } from "@/application/growth/campaignService";
 import { processPublicLeadSubmission } from "@/application/growth/leadPipeline";
@@ -19,6 +19,9 @@ import { createProviderContainer } from "@/infrastructure/providers/container";
 
 beforeEach(() => {
   resetSimStore();
+  // Test-only — does not approve production legal documents.
+  vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "approved");
+  vi.stubEnv("ALTUS_PUBLIC_CONSENT_APPROVED", "true");
 });
 
 const answers = {

@@ -11,6 +11,17 @@ export type AcquisitionAnalyticsEvent =
   | "generate_lead"
   | "appointment_booked";
 
+/** First-party funnel milestones — dataLayer only; never send answer values or PII. */
+export type AssessmentFunnelEvent =
+  | "assessment_started"
+  | "question_viewed"
+  | "question_answered"
+  | "question_abandoned"
+  | "assessment_completed"
+  | "contact_submitted"
+  | "appointment_requested"
+  | "appointment_confirmed";
+
 type AnalyticsParams = Record<string, string | number | boolean | null | undefined>;
 
 declare global {
@@ -129,4 +140,26 @@ export function trackAcquisitionEvent(
       send_to: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID || undefined,
     });
   }
+}
+
+/**
+ * First-party assessment funnel (aggregate reporting).
+ * Pushes to dataLayer only — does not invent GA4 conversions or send answers/PII.
+ */
+export function trackAssessmentFunnelEvent(
+  event: AssessmentFunnelEvent,
+  params?: AnalyticsParams & { dedupeKey?: string },
+) {
+  if (typeof window === "undefined") return;
+  const { dedupeKey, ...rest } = params ?? {};
+  const key = dedupeKey ?? `funnel:${event}`;
+  if (firedSet().has(key)) return;
+  markFired(key);
+  const safe = sanitizeAnalyticsParams(rest);
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({
+    event: `altus_funnel_${event}`,
+    funnel_event: event,
+    ...safe,
+  });
 }

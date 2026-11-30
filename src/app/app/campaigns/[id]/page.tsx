@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { SimCampaign, SimLead } from "@/application/growth/simulationStore";
+import { looksLikeTestInquiry } from "@/lib/acquisition/analytics";
 import { cn } from "@/lib/cn";
 
 type Params = Promise<{ id: string }>;
@@ -45,18 +46,31 @@ export default function CampaignDetailPage({ params }: { params: Params }) {
     })();
   }, [params]);
 
+  const genuineLeads = useMemo(
+    () =>
+      leads.filter(
+        (l) =>
+          !looksLikeTestInquiry({
+            email: l.email,
+            lastName: l.last_name,
+          }),
+      ),
+    [leads],
+  );
+  const excludedTestLeads = leads.length - genuineLeads.length;
+
   const stats = useMemo(() => {
     const a = campaign?.analytics;
     const impressions = Math.max(
       (a?.views ?? 0) * 12,
-      leads.length * 40,
+      genuineLeads.length * 40,
       0,
     );
-    const clicks = Math.max(a?.views ?? 0, leads.length * 3);
+    const clicks = Math.max(a?.views ?? 0, genuineLeads.length * 3);
     const starts = a?.assessment_starts ?? 0;
-    const completed = a?.assessment_completions ?? leads.length;
+    const completed = a?.assessment_completions ?? genuineLeads.length;
     const qualified = a?.qualified_leads ?? 0;
-    const hot = leads.filter(
+    const hot = genuineLeads.filter(
       (l) =>
         l.operational_temperature === "HOT" ||
         l.temperature_key === "HOT" ||
@@ -64,18 +78,36 @@ export default function CampaignDetailPage({ params }: { params: Params }) {
         l.temperature_key === "READY_NOW" ||
         l.temperature_key === "VERY_HOT",
     ).length;
-    const appointments = a?.appointments ?? 0;
+    const appointmentRequests = genuineLeads.filter((l) =>
+      (l.appointments ?? []).some((ap) => ap.status === "requested"),
+    ).length;
+    const appointmentsConfirmed = genuineLeads.filter((l) =>
+      (l.appointments ?? []).some(
+        (ap) =>
+          ap.status === "confirmed" ||
+          ap.status === "scheduled" ||
+          ap.status === "completed",
+      ),
+    ).length;
+    const appointments =
+      a?.appointments ?? appointmentRequests + appointmentsConfirmed;
     const spend =
       campaign?.budget_cents != null
         ? Math.round((campaign.budget_cents ?? 0) * 0.18)
         : 0;
     const costPerQualified =
       qualified > 0 ? Math.round(spend / qualified) : null;
-    const asset250 = leads.filter((l) =>
+    const asset250 = genuineLeads.filter((l) =>
       /\$250K|\$500K|\$750K|\$1M/i.test(
         l.assessment_answers.repositionable_assets ?? "",
       ),
     ).length;
+    const sources: Record<string, number> = {};
+    for (const l of genuineLeads) {
+      const key =
+        l.attribution?.utm_source || l.attribution?.source || "direct";
+      sources[key] = (sources[key] ?? 0) + 1;
+    }
 
     return {
       impressions,
@@ -83,22 +115,25 @@ export default function CampaignDetailPage({ params }: { params: Params }) {
       visits: a?.views ?? 0,
       starts,
       completed,
-      contactCaptured: leads.length,
+      contactCaptured: genuineLeads.filter((l) => l.consent).length,
       asset250,
       hot,
-      setterVerified: leads.filter(
+      setterVerified: genuineLeads.filter(
         (l) =>
           l.qualification?.asset.verification_status === "SETTER_CONFIRMED",
       ).length,
       appointments,
+      appointmentRequests,
+      appointmentsConfirmed,
       opportunities:
         a?.qualified_opportunities ??
-        leads.filter((l) => l.pipeline_stage === "OPPORTUNITY").length,
+        genuineLeads.filter((l) => l.pipeline_stage === "OPPORTUNITY").length,
       spend,
       qualified,
       costPerQualified,
+      sources,
     };
-  }, [campaign, leads]);
+  }, [campaign, genuineLeads]);
 
   const health = useMemo(() => {
     const delivery =
@@ -206,19 +241,42 @@ export default function CampaignDetailPage({ params }: { params: Params }) {
     campaign.status === "active_simulation" ||
     String(campaign.status).includes("simulation");
 
-  const funnel = [
-    { label: "Ad impressions", count: stats.impressions },
-    { label: "Clicks", count: stats.clicks },
-    { label: "ALTUS visits", count: stats.visits },
-    { label: "Assessment starts", count: stats.starts },
-    { label: "Assessment completed", count: stats.completed },
-    { label: "Contact captured", count: stats.contactCaptured },
-    { label: "$250K+ qualified", count: stats.asset250 },
-    { label: "HOT", count: stats.hot },
-    { label: "Setter verified", count: stats.setterVerified },
-    { label: "Appointment", count: stats.appointments },
-    { label: "Opportunity", count: stats.opportunities },
-  ];
+  const isRetirement =
+    /retirement/i.test(campaign.strategy) ||
+    String(campaign.assessment_template_key ?? "").includes("retirement") ||
+    String(campaign.qualification_template_key ?? "").includes("retirement");
+
+  const funnel = isRetirement
+    ? [
+        { label: "Assessment visitors", count: stats.visits },
+        { label: "Assessment starts", count: stats.starts },
+        { label: "Assessments completed", count: stats.completed },
+        { label: "Consented leads (excl. tests)", count: stats.contactCaptured },
+        {
+          label: "Appointment requests (not confirmed)",
+          count: stats.appointmentRequests,
+        },
+        {
+          label: "Appointments confirmed / scheduled",
+          count: stats.appointmentsConfirmed,
+        },
+        { label: "$250K+ asset band", count: stats.asset250 },
+        { label: "HOT prioritization", count: stats.hot },
+        { label: "Opportunity", count: stats.opportunities },
+      ]
+    : [
+        { label: "Ad impressions", count: stats.impressions },
+        { label: "Clicks", count: stats.clicks },
+        { label: "ALTUS visits", count: stats.visits },
+        { label: "Assessment starts", count: stats.starts },
+        { label: "Assessment completed", count: stats.completed },
+        { label: "Contact captured", count: stats.contactCaptured },
+        { label: "$250K+ qualified", count: stats.asset250 },
+        { label: "HOT", count: stats.hot },
+        { label: "Setter verified", count: stats.setterVerified },
+        { label: "Appointment", count: stats.appointments },
+        { label: "Opportunity", count: stats.opportunities },
+      ];
 
   return (
     <div className="space-y-6">
@@ -367,7 +425,20 @@ export default function CampaignDetailPage({ params }: { params: Params }) {
 
       {tab === "funnel" ? (
         <section className="rounded-[12px] border border-[var(--altus-border)] bg-white p-5 shadow-[var(--altus-shadow)]">
-          <h2 className="text-lg font-bold">Live funnel</h2>
+          <h2 className="text-lg font-bold">
+            {isRetirement ? "Retirement assessment funnel" : "Live funnel"}
+          </h2>
+          {isRetirement ? (
+            <p className="mt-1 text-xs text-[var(--altus-text-secondary)]">
+              Synthetic / test leads excluded from consented and appointment
+              counts ({excludedTestLeads} excluded). Appointment requests are
+              not confirmed bookings. Acquisition sources:{" "}
+              {Object.entries(stats.sources)
+                .map(([k, v]) => `${k} (${v})`)
+                .join(", ") || "none yet"}
+              .
+            </p>
+          ) : null}
           <ol className="mt-4 space-y-3">
             {funnel.map((row, i) => {
               const prev = i === 0 ? row.count : funnel[i - 1]!.count;

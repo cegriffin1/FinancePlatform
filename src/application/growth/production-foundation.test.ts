@@ -9,6 +9,10 @@ describe("Production Foundation — public golden path (simulation mode)", () =>
   beforeEach(() => {
     resetSimStore();
     vi.stubEnv("ALTUS_DATA_MODE", "simulation");
+    // Test-only counsel fixture for Highwater-owned retirement path — does not
+    // approve production legal documents.
+    vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "approved");
+    vi.stubEnv("ALTUS_PUBLIC_CONSENT_APPROVED", "true");
   });
 
   it("uses simulation data mode by default", () => {
