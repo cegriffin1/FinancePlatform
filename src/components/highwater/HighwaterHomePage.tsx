@@ -53,24 +53,17 @@ export function HighwaterHomePage() {
             and take the next step toward an informed financial future.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
-            {retirementIntakeOpen ? (
-              <a
-                href="#retirement-assessment"
-                className={hwLinkButtonClass("on-dark")}
-              >
-                Start Your Free Retirement Assessment
-              </a>
-            ) : (
-              <a
-                href="#retirement-assessment"
-                className={hwLinkButtonClass("on-dark")}
-              >
-                Learn About the Free Assessment
-              </a>
-            )}
+            <a
+              href="#retirement-quiz"
+              className={hwLinkButtonClass("on-dark")}
+            >
+              {retirementIntakeOpen
+                ? "Start Your Free Retirement Assessment"
+                : "Learn About the Free Assessment"}
+            </a>
             <Link
               href="/resources"
-              className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/70 bg-white/15 px-5 text-sm font-semibold text-white shadow-sm backdrop-blur transition hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className={hwLinkButtonClass("on-dark-secondary")}
             >
               Explore Retirement Resources
             </Link>

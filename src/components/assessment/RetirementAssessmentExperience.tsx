@@ -332,7 +332,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     });
     if (props.embedded) {
       document
-        .getElementById("retirement-assessment")
+        .getElementById("retirement-quiz")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
@@ -747,54 +747,102 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
         {phase === "intro" && (
           <section
             className={
-              highwaterTheme
-                ? "rounded-[18px] bg-[linear-gradient(145deg,var(--hw-navy),var(--hw-navy-deep))] p-8 text-white shadow-[var(--hw-shadow)] md:p-10"
-                : "rounded-[18px] bg-[linear-gradient(145deg,#003d73,#0074C8)] p-8 text-white shadow-[var(--altus-shadow)] md:p-10"
+              props.embedded && highwaterTheme
+                ? "rounded-[18px] border border-[var(--hw-border)] bg-white p-6 text-[var(--hw-navy)] shadow-[var(--hw-shadow)] md:p-8"
+                : highwaterTheme
+                  ? "rounded-[18px] bg-[linear-gradient(145deg,var(--hw-navy),var(--hw-navy-deep))] p-8 text-white shadow-[var(--hw-shadow)] md:p-10"
+                  : "rounded-[18px] bg-[linear-gradient(145deg,#003d73,#0074C8)] p-8 text-white shadow-[var(--altus-shadow)] md:p-10"
             }
           >
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-white/75">
-              {HIGHWATER_BRAND.assessmentLabel}
-            </p>
-            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight md:text-4xl">
-              Your next chapter starts here.
-            </h1>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 md:text-base">
-              Discover your retirement priorities, explore your financial goals,
-              and better understand your options with our free retirement
-              assessment.
-            </p>
-            <p className="mt-3 text-sm font-semibold text-white/85">
-              Free. Educational. No obligation.
-            </p>
-            {sessionBootError ? (
-              <div
-                className="mt-6 rounded-md bg-white/15 px-4 py-3 text-sm text-white"
-                role="alert"
-              >
-                <p className="font-semibold">Assessment unavailable</p>
-                <p className="mt-1 text-white/90">{sessionBootError}</p>
+            {props.embedded && highwaterTheme ? (
+              <>
+                <h3 className="text-xl text-[var(--hw-navy)] md:text-2xl">
+                  Ready to begin?
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
+                  One question at a time — covering your goals, timeline, and how
+                  you would like to take the next step.
+                </p>
+                {sessionBootError ? (
+                  <div
+                    className="mt-6 rounded-[14px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+                    role="alert"
+                  >
+                    <p className="font-semibold">Assessment unavailable</p>
+                    <p className="mt-1">{sessionBootError}</p>
+                    <button
+                      type="button"
+                      className="mt-3 inline-flex min-h-12 items-center justify-center rounded-full bg-[var(--hw-navy)] px-5 text-sm font-semibold text-white"
+                      onClick={() => void createDurableSession()}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : null}
                 <button
                   type="button"
-                  className="mt-3 min-h-10 rounded-md bg-white px-4 py-2 text-sm font-semibold text-[var(--altus-blue)]"
-                  onClick={() => void createDurableSession()}
+                  disabled={
+                    Boolean(sessionBootError) ||
+                    (!sessionReady && !sessionBootError)
+                  }
+                  className="mt-8 inline-flex min-h-12 items-center justify-center rounded-full bg-[var(--hw-navy)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--hw-navy-deep)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--hw-navy)] disabled:cursor-not-allowed disabled:opacity-55"
+                  onClick={() => void startAssessment()}
                 >
-                  Retry
+                  {!sessionReady && !sessionBootError
+                    ? "Preparing…"
+                    : "Continue"}
                 </button>
-              </div>
-            ) : null}
-            <button
-              type="button"
-              disabled={Boolean(sessionBootError) || (!sessionReady && !sessionBootError)}
-              className="mt-8 min-h-12 rounded-md bg-white px-5 py-3 text-sm font-semibold text-[var(--altus-blue)] transition hover:bg-white/95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60"
-              onClick={() => void startAssessment()}
-            >
-              {!sessionReady && !sessionBootError
-                ? "Preparing…"
-                : "Start Assessment"}
-            </button>
-            <p className="mt-5 text-xs font-medium tracking-wide text-white/70">
-              Private · Secure · Personalized
-            </p>
+              </>
+            ) : (
+              <>
+                <p className="text-[11px] font-semibold tracking-[0.16em] text-white/75">
+                  {HIGHWATER_BRAND.assessmentLabel}
+                </p>
+                <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight md:text-4xl">
+                  Your next chapter starts here.
+                </h1>
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 md:text-base">
+                  Discover your retirement priorities, explore your financial
+                  goals, and better understand your options with our free
+                  retirement assessment.
+                </p>
+                <p className="mt-3 text-sm font-semibold text-white/85">
+                  Free. Educational. No obligation.
+                </p>
+                {sessionBootError ? (
+                  <div
+                    className="mt-6 rounded-md bg-white/15 px-4 py-3 text-sm text-white"
+                    role="alert"
+                  >
+                    <p className="font-semibold">Assessment unavailable</p>
+                    <p className="mt-1 text-white/90">{sessionBootError}</p>
+                    <button
+                      type="button"
+                      className="mt-3 min-h-10 rounded-md bg-white px-4 py-2 text-sm font-semibold text-[var(--altus-blue)]"
+                      onClick={() => void createDurableSession()}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={
+                    Boolean(sessionBootError) ||
+                    (!sessionReady && !sessionBootError)
+                  }
+                  className="mt-8 min-h-12 rounded-md bg-white px-5 py-3 text-sm font-semibold text-[var(--altus-blue)] transition hover:bg-white/95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={() => void startAssessment()}
+                >
+                  {!sessionReady && !sessionBootError
+                    ? "Preparing…"
+                    : "Start Assessment"}
+                </button>
+                <p className="mt-5 text-xs font-medium tracking-wide text-white/70">
+                  Private · Secure · Personalized
+                </p>
+              </>
+            )}
           </section>
         )}
 

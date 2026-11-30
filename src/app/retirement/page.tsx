@@ -38,7 +38,7 @@ export default function RetirementPage() {
         </div>
         <div className="mt-8 flex flex-wrap gap-3">
           {intakeOpen ? (
-            <Link href="/#retirement-assessment" className={hwLinkButtonClass("primary")}>
+            <Link href="/#retirement-quiz" className={hwLinkButtonClass("primary")}>
               Start Free Assessment
             </Link>
           ) : (

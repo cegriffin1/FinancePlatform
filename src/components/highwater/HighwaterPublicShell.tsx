@@ -1,8 +1,4 @@
-"use client";
-
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
-import { Menu, X } from "lucide-react";
 import { HighwaterLogo } from "@/components/brand/HighwaterLogo";
 import { hwLinkButtonClass } from "@/components/highwater/ui/HwButton";
 import {
@@ -10,20 +6,20 @@ import {
   HIGHWATER_PUBLIC_DISCLAIMER,
 } from "@/domain/brand/highwater";
 import { CLIENT_LOGIN_URL } from "@/lib/brand/siteMode";
-import { isRetirementAssessmentPubliclyEnabled } from "@/lib/retirementIntakeConfig";
 
+/** Restored from production commit 3be6e7d — labels, order, destinations. */
 const NAV = [
   { href: "/", label: "Home" },
-  { href: "/retirement", label: "Retirement Planning" },
+  { href: "/retirement", label: "Retirement" },
   { href: "/annuities", label: "Annuities" },
-  { href: "/resources/retirement-income", label: "Retirement Income" },
-  { href: "/resources", label: "Educational Resources" },
-  { href: "/about", label: "About Highwater" },
+  { href: "/life-insurance", label: "Life Insurance" },
+  { href: "/resources", label: "Resources" },
 ] as const;
 
 /**
  * Highwater Capital consumer acquisition chrome.
- * Styles are scoped under `.hw-public` so private CRM styling is unaffected.
+ * Navigation restored from 3be6e7d; footer keeps premium educational structure.
+ * Styles are scoped under `.hw-public`.
  */
 export function HighwaterPublicShell({
   children,
@@ -31,40 +27,9 @@ export function HighwaterPublicShell({
   children: React.ReactNode;
 }) {
   const loginUrl = CLIENT_LOGIN_URL();
-  const intakeOpen = isRetirementAssessmentPubliclyEnabled();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuId = useId();
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
-
-  const assessmentCta = intakeOpen ? (
-    <Link
-      href="/#retirement-assessment"
-      className={hwLinkButtonClass("primary") + " !min-h-10 px-4 text-xs"}
-      onClick={() => setMenuOpen(false)}
-    >
-      Free Retirement Assessment
-    </Link>
-  ) : (
-    <Link
-      href="/resources"
-      className={hwLinkButtonClass("primary") + " !min-h-10 px-4 text-xs"}
-      onClick={() => setMenuOpen(false)}
-    >
-      Educational Resources
-    </Link>
-  );
-
   return (
     <div className="hw-public min-h-screen text-[var(--hw-ink)]">
-      <header className="sticky top-0 z-40 border-b border-[var(--hw-border)]/70 bg-[color-mix(in_srgb,var(--hw-ivory)_88%,white)]/95 backdrop-blur-md transition-shadow duration-300">
+      <header className="sticky top-0 z-40 border-b border-[var(--hw-border)]/70 bg-[color-mix(in_srgb,var(--hw-ivory)_88%,white)]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4 px-5 py-3.5 md:py-4">
           <Link href="/" className="shrink-0" aria-label={HIGHWATER_BRAND.name}>
             <span className="hidden sm:inline-flex">
@@ -75,7 +40,7 @@ export function HighwaterPublicShell({
             </span>
           </Link>
           <nav
-            className="hidden items-center gap-5 text-sm font-medium xl:flex"
+            className="hidden items-center gap-6 text-sm font-medium lg:flex"
             aria-label="Primary"
           >
             {NAV.map((item) => (
@@ -87,7 +52,6 @@ export function HighwaterPublicShell({
                 {item.label}
               </Link>
             ))}
-            {assessmentCta}
             <a
               href={loginUrl}
               className={hwLinkButtonClass("secondary") + " !min-h-10 px-4 text-xs"}
@@ -95,47 +59,29 @@ export function HighwaterPublicShell({
               Agent Login
             </a>
           </nav>
-          <div className="flex items-center gap-2 xl:hidden">
-            <div className="hidden sm:block">{assessmentCta}</div>
-            <button
-              type="button"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--hw-border)] bg-white text-[var(--hw-navy)]"
-              aria-expanded={menuOpen}
-              aria-controls={menuId}
-              aria-label={menuOpen ? "Close menu" : "Open menu"}
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
-        </div>
-        {menuOpen ? (
-          <nav
-            id={menuId}
-            className="border-t border-[var(--hw-border)]/60 px-5 py-4 xl:hidden"
-            aria-label="Mobile"
+          <a
+            href={loginUrl}
+            className={
+              hwLinkButtonClass("secondary") + " !min-h-10 px-3.5 text-xs lg:hidden"
+            }
           >
-            <ul className="space-y-3 text-sm font-semibold text-[var(--hw-navy)]">
-              {NAV.map((item) => (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className="block py-1"
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-              <li className="pt-2 sm:hidden">{assessmentCta}</li>
-              <li>
-                <a href={loginUrl} className="block py-1 text-[var(--hw-slate)]">
-                  Agent Login
-                </a>
-              </li>
-            </ul>
-          </nav>
-        ) : null}
+            Agent Login
+          </a>
+        </div>
+        <nav
+          className="flex gap-4 overflow-x-auto border-t border-[var(--hw-border)]/60 px-5 py-2.5 text-xs font-semibold tracking-wide text-[var(--hw-slate)] lg:hidden"
+          aria-label="Mobile"
+        >
+          {NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="whitespace-nowrap hover:text-[var(--hw-navy)]"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
       </header>
       <main>{children}</main>
       <footer className="mt-20 border-t border-[var(--hw-border)]/40 bg-[var(--hw-navy)] text-[var(--hw-ivory)]">
@@ -154,7 +100,7 @@ export function HighwaterPublicShell({
             <ul className="mt-4 space-y-2.5 text-sm text-[color-mix(in_srgb,var(--hw-ivory)_85%,transparent)]">
               <li>
                 <Link href="/retirement" className="hover:text-white">
-                  Retirement Planning
+                  Retirement
                 </Link>
               </li>
               <li>
@@ -163,16 +109,13 @@ export function HighwaterPublicShell({
                 </Link>
               </li>
               <li>
-                <Link
-                  href="/resources/retirement-income"
-                  className="hover:text-white"
-                >
-                  Retirement Income
+                <Link href="/life-insurance" className="hover:text-white">
+                  Life Insurance
                 </Link>
               </li>
               <li>
-                <Link href="/life-insurance" className="hover:text-white">
-                  Life Insurance Education
+                <Link href="/resources" className="hover:text-white">
+                  Resources
                 </Link>
               </li>
             </ul>
@@ -180,11 +123,6 @@ export function HighwaterPublicShell({
           <div>
             <p className="hw-label text-[var(--hw-champagne)]">Learn</p>
             <ul className="mt-4 space-y-2.5 text-sm text-[color-mix(in_srgb,var(--hw-ivory)_85%,transparent)]">
-              <li>
-                <Link href="/resources" className="hover:text-white">
-                  Resource Center
-                </Link>
-              </li>
               <li>
                 <Link href="/about" className="hover:text-white">
                   About Highwater
@@ -195,13 +133,11 @@ export function HighwaterPublicShell({
                   Contact
                 </Link>
               </li>
-              {intakeOpen ? (
-                <li>
-                  <Link href="/#retirement-assessment" className="hover:text-white">
-                    Free Assessment
-                  </Link>
-                </li>
-              ) : null}
+              <li>
+                <Link href="/#retirement-quiz" className="hover:text-white">
+                  Free Assessment
+                </Link>
+              </li>
             </ul>
           </div>
           <div>

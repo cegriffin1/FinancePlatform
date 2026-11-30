@@ -118,6 +118,15 @@ a {
   animation: hw-rise 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Homepage quiz embed — match original discovery-quiz card chrome */
+.hw-public .hw-quiz-embed .hw-assessment-theme {
+  --altus-shadow: var(--hw-shadow);
+}
+
+.hw-public .hw-quiz-embed button:not([class*="text-"]):disabled {
+  color: inherit;
+}
+
 .hw-public ::selection {
   background: color-mix(in srgb, var(--hw-gold) 28%, white);
 }

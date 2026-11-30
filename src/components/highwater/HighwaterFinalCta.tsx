@@ -6,10 +6,6 @@ import { isRetirementAssessmentPubliclyEnabled } from "@/lib/retirementIntakeCon
 
 export function HighwaterFinalCta() {
   const intakeOpen = isRetirementAssessmentPubliclyEnabled();
-  const primaryHref = intakeOpen ? "#retirement-assessment" : "/resources";
-  const primaryLabel = intakeOpen
-    ? "Start Your Free Retirement Assessment"
-    : "Explore Educational Resources";
 
   return (
     <section
@@ -30,17 +26,17 @@ export function HighwaterFinalCta() {
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           {intakeOpen ? (
-            <a href={primaryHref} className={hwLinkButtonClass("on-dark")}>
-              {primaryLabel}
+            <a href="#retirement-quiz" className={hwLinkButtonClass("on-dark")}>
+              Start Your Free Retirement Assessment
             </a>
           ) : (
-            <Link href={primaryHref} className={hwLinkButtonClass("on-dark")}>
-              {primaryLabel}
-            </Link>
+            <a href="#retirement-quiz" className={hwLinkButtonClass("on-dark")}>
+              Learn About the Free Assessment
+            </a>
           )}
           <Link
             href="/resources"
-            className="inline-flex min-h-12 items-center justify-center rounded-full border border-[var(--hw-champagne)]/50 bg-transparent px-5 text-sm font-semibold text-[var(--hw-champagne)] transition hover:bg-white/10"
+            className={hwLinkButtonClass("on-dark-secondary")}
           >
             Explore Educational Resources
           </Link>
