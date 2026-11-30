@@ -3,6 +3,11 @@ import { z } from "zod";
 import { processPublicLeadSubmission } from "@/application/growth/leadPipeline";
 import { getSimStore } from "@/application/growth/simulationStore";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
+import { publicLaunchCampaignBlock } from "@/infrastructure/security/publicLaunchCampaignAllowlist";
+import {
+  isTurnstileRequiredForRequest,
+  verifyTurnstileToken,
+} from "@/infrastructure/security/turnstile";
 import { rateLimit } from "@/lib/rateLimit";
 
 const bodySchema = z.object({
@@ -33,6 +38,8 @@ const bodySchema = z.object({
   submissionStartedAt: z.string().optional().nullable(),
   sessionId: z.string().uuid().optional().nullable(),
   resumeToken: z.string().min(16).optional().nullable(),
+  /** Cloudflare Turnstile token — verified server-side when required. */
+  turnstileToken: z.string().max(2048).optional().nullable(),
   attribution: z
     .object({
       utm_source: z.string().nullable().optional(),
@@ -56,7 +63,8 @@ const bodySchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const ip = request.headers.get("x-forwarded-for") ?? "local";
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
     if (!rateLimit(`public-leads:${ip}`, 8, 60_000)) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
@@ -64,10 +72,46 @@ export async function POST(request: Request) {
     const json = await request.json();
     const parsed = bodySchema.parse(json);
 
+    const campaignRef = {
+      organizationSlug: parsed.organizationSlug,
+      campaignSlug: parsed.campaignSlug,
+    };
+
+    // Defense in depth: even when HIGHWATER_PUBLIC_LAUNCH=open, only allowlisted
+    // campaigns may collect leads. Retirement stays blocked until founder adds it.
+    const campaignBlock = publicLaunchCampaignBlock(campaignRef);
+    if (campaignBlock) {
+      return NextResponse.json(
+        { error: campaignBlock.reason, code: campaignBlock.code },
+        { status: 403 },
+      );
+    }
+
     const gated = await enforcePublicConsumerLaunchGate({
       organizationSlug: parsed.organizationSlug,
     });
     if (gated) return gated;
+
+    // Never skip bot verification while public launch is open — even if
+    // ALTUS_TURNSTILE_MODE=off (isTurnstileRequiredForRequest fail-closes).
+    const turnstileRequired = isTurnstileRequiredForRequest();
+    const turnstile = await verifyTurnstileToken({
+      token: parsed.turnstileToken,
+      remoteIp: ip === "local" ? null : ip,
+      expectedAction: "public_lead_submit",
+      required: turnstileRequired,
+    });
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { error: turnstile.reason, code: turnstile.code },
+        { status: turnstile.code === "BOT_PROTECTION_UNAVAILABLE" ? 503 : 403 },
+      );
+    }
+
+    if (parsed.honeypot && parsed.honeypot.trim()) {
+      return NextResponse.json({ error: "Submission rejected" }, { status: 400 });
+    }
+
     const marketing =
       parsed.contact.consentMarketing === true ||
       parsed.contact.consentContact === true;

@@ -5,7 +5,11 @@
  * Env:
  *   NEXT_PUBLIC_TURNSTILE_SITE_KEY — widget site key
  *   TURNSTILE_SECRET_KEY — server secret (never expose)
- *   ALTUS_TURNSTILE_MODE — required | optional | off (default: required when launch open)
+ *   ALTUS_TURNSTILE_MODE — required | optional | off
+ *     Default: required when HIGHWATER_PUBLIC_LAUNCH is open, else optional.
+ *     IMPORTANT: mode=off does NOT disable verification while public launch is
+ *     open — isTurnstileRequiredForRequest() fail-closes to required. "off"
+ *     is only meaningful for isolated local/sim testing with launch closed.
  */
 
 import { isPublicConsumerLaunchOpen } from "@/lib/launchGate";
@@ -80,7 +84,8 @@ export function isTurnstileRequiredForRequest(input?: {
   if (input?.syntheticOk) return false;
   const mode = getTurnstileMode();
   if (mode === "off") {
-    // Never allow "off" while public launch is open — fail closed upstream.
+    // Ambiguity resolved: "off" never skips Siteverify during public launch.
+    // Returns true (required) when launch is open; false only when launch closed.
     return isPublicConsumerLaunchOpen();
   }
   if (mode === "required") return true;
