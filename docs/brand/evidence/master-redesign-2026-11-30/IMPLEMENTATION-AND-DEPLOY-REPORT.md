@@ -13,8 +13,10 @@
 | Public URL | https://www.highwaterctl.com |
 | App URL | https://app.highwaterctl.com |
 | Prior production deploy | `dpl_BPUpPyQbMpT1BJaJC8nYrdNc4Ysk` (`3be6e7d`) |
-| Rollback deploy | `dpl_633bAiSqcg2ArDAvKmWdkY82GVXm` |
-| Release candidate | (filled after commit/deploy) |
+| Rollback deploy | `dpl_BPUpPyQbMpT1BJaJC8nYrdNc4Ysk` (pre-redesign gated) · branding known-good `dpl_633bAiSqcg2ArDAvKmWdkY82GVXm` |
+| Release commits | `da0cd6c` redesign · `29e67ef` hero CTA hotfix |
+| Current production deployment | **`dpl_62YyJchK4BDBrULTtyRMkcbS9D9Q`** (`29e67ef`) |
+| Prior redesign deploy | `dpl_56zFLpdZyEVHC2fqcAU6sL4LS6PB` (`da0cd6c`) |
 
 ### Removed
 - Entire “PRIMARY RETIREMENT ASSESSMENT” placeholder section (card, wallet icon, blank/navy CTA block)
