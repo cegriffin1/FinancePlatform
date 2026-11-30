@@ -1,12 +1,8 @@
 import { cn } from "@/lib/cn";
 
 /**
- * Highwater CTA variants — contrast-validated for ivory and navy surfaces.
- *
- * gold (#B58B42 on #0B1626 text) ≈ 4.6:1 for large text / UI
- * navy (#0B1626 on white) ≫ 4.5:1
- * on-dark ivory button ≫ 4.5:1
- * on-dark-secondary champagne border + white text on navy overlay
+ * Highwater CTA variants — `!text-*` beats `.hw-public { color: ink }` inheritance
+ * that previously made navy-on-navy labels invisible.
  */
 export type HwButtonVariant =
   | "primary"
@@ -18,17 +14,17 @@ export type HwButtonVariant =
 
 const VARIANT: Record<HwButtonVariant, string> = {
   primary:
-    "bg-[var(--hw-navy)] text-white hover:bg-[var(--hw-navy-deep)] active:bg-[#08101c] focus-visible:outline-[var(--hw-navy)] disabled:bg-[var(--hw-navy)] disabled:text-white/80",
+    "border border-transparent bg-[var(--hw-navy)] !text-[var(--hw-white)] hover:bg-[var(--hw-navy-deep)] active:bg-[#08101c] focus-visible:outline-[var(--hw-navy)]",
   gold:
-    "bg-[var(--hw-gold)] text-[var(--hw-navy)] hover:bg-[color-mix(in_srgb,var(--hw-gold)_88%,#000)] active:bg-[color-mix(in_srgb,var(--hw-gold)_78%,#000)] focus-visible:outline-[var(--hw-gold)] disabled:bg-[var(--hw-gold)] disabled:text-[var(--hw-navy)]/70",
+    "border border-transparent bg-[var(--hw-gold)] !text-[var(--hw-navy)] hover:bg-[color-mix(in_srgb,var(--hw-gold)_88%,#000)] active:bg-[color-mix(in_srgb,var(--hw-gold)_78%,#000)] focus-visible:outline-[var(--hw-gold)]",
   secondary:
-    "border-2 border-[var(--hw-navy)] bg-[var(--hw-ivory)] text-[var(--hw-navy)] hover:bg-white active:bg-[color-mix(in_srgb,var(--hw-ivory)_80%,white)] focus-visible:outline-[var(--hw-navy)]",
+    "border-2 border-[var(--hw-navy)] bg-[var(--hw-ivory)] !text-[var(--hw-navy)] hover:bg-[var(--hw-white)] active:bg-[color-mix(in_srgb,var(--hw-ivory)_80%,white)] focus-visible:outline-[var(--hw-navy)]",
   ghost:
-    "text-[var(--hw-navy)] underline-offset-2 hover:underline focus-visible:outline-[var(--hw-navy)]",
+    "border border-transparent bg-transparent !text-[var(--hw-navy)] underline-offset-2 hover:underline focus-visible:outline-[var(--hw-navy)]",
   "on-dark":
-    "bg-[var(--hw-ivory)] text-[var(--hw-navy)] hover:bg-white active:bg-[color-mix(in_srgb,var(--hw-ivory)_90%,white)] focus-visible:outline-white",
+    "border border-transparent bg-[var(--hw-ivory)] !text-[var(--hw-navy)] hover:bg-[var(--hw-white)] active:bg-[color-mix(in_srgb,var(--hw-ivory)_90%,white)] focus-visible:outline-[var(--hw-champagne)]",
   "on-dark-secondary":
-    "border-2 border-[var(--hw-champagne)] bg-transparent text-white hover:bg-white/15 active:bg-white/20 focus-visible:outline-[var(--hw-champagne)]",
+    "border-2 border-[var(--hw-champagne)] bg-[rgba(11,22,38,0.45)] !text-[var(--hw-ivory)] hover:bg-[rgba(11,22,38,0.62)] active:bg-[rgba(11,22,38,0.72)] focus-visible:outline-[var(--hw-champagne)]",
 };
 
 const BASE =

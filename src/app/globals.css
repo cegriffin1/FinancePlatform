@@ -123,8 +123,10 @@ a {
   --altus-shadow: var(--hw-shadow);
 }
 
-.hw-public .hw-quiz-embed button:not([class*="text-"]):disabled {
-  color: inherit;
+/* Defense: navy filled CTAs must keep light labels (overrides inherited ink) */
+.hw-public a.bg-\[var\(--hw-navy\)\],
+.hw-public button.bg-\[var\(--hw-navy\)\] {
+  color: var(--hw-white);
 }
 
 .hw-public ::selection {
