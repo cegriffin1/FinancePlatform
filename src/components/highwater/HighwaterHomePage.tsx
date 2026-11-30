@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { HIGHWATER_BRAND } from "@/domain/brand/highwater";
+import {
+  HIGHWATER_BRAND,
+  HIGHWATER_PUBLIC_DISCLAIMER,
+} from "@/domain/brand/highwater";
 import { ConsumerDiscoveryQuiz } from "@/components/highwater/ConsumerDiscoveryQuiz";
 import { HighwaterHeroSlideshow } from "@/components/highwater/HighwaterHeroSlideshow";
 import { HwCard } from "@/components/highwater/ui/HwCard";
@@ -46,8 +49,8 @@ const BENEFITS: Array<{
   },
   {
     href: "/life-insurance",
-    title: "Life insurance consultations",
-    body: "Request a Florida life insurance consultation with a licensed RHP Insurance agent when you are ready to talk.",
+    title: "Life insurance education",
+    body: "Learn the fundamentals of life insurance and how coverage can support family and legacy goals — educational information only.",
     icon: "lifeInsurance",
   },
 ];
@@ -90,10 +93,7 @@ export function HighwaterHomePage() {
             </Link>
           </div>
           <p className="mt-7 max-w-xl text-xs leading-relaxed text-white/72">
-            Educational information only. Not individualized financial, tax, or
-            investment advice. Licensed insurance services for authorized
-            campaigns are provided by RHP Insurance. No ALTUS account is
-            required to take the assessment when it is publicly available.
+            {HIGHWATER_PUBLIC_DISCLAIMER}
           </p>
         </div>
       </section>
@@ -113,8 +113,8 @@ export function HighwaterHomePage() {
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
             A guided 20-question educational assessment — one question at a
-            time — covering your state, goals, assets, priorities, and
-            consultation scheduling. No ALTUS account required.
+            time — covering your state, goals, assets, priorities, and how you
+            would like to take the next step. No ALTUS account required.
           </p>
           <div className="mt-8">
             <HwCard variant="gold" as="div" className="md:p-8">
@@ -124,8 +124,8 @@ export function HighwaterHomePage() {
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[var(--hw-slate)]">
                 {retirementIntakeOpen
-                  ? "Answer applicable questions at your pace. Your responses help a licensed professional prepare — this is educational information, not personalized financial advice."
-                  : "The full assessment is engineered and ready. Public lead collection opens only after Highwater authorization (licensing, consent, legal documents, and campaign allowlist). Explore retirement education below while intake remains gated."}
+                  ? "Answer applicable questions at your pace. Choose whether to schedule a consultation, request a callback, or explore educational resources — with no obligation to purchase anything."
+                  : "The full assessment is engineered and ready. Public lead collection opens only after Highwater authorization (consent, legal documents, and campaign allowlist). Explore retirement education below while intake remains gated."}
               </p>
               {retirementIntakeOpen ? (
                 <Link
@@ -156,8 +156,8 @@ export function HighwaterHomePage() {
         </h2>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-[var(--hw-slate)] md:text-lg">
           Whether you are approaching retirement or already there, Highwater
-          Capital helps you explore options with plain language — then connect
-          with a licensed professional when you are ready.
+          Capital helps you explore options with plain language — then choose
+          the next step that fits your needs.
         </p>
         <div className="mt-10 grid gap-5 md:grid-cols-3">
           {BENEFITS.map((item) => (
@@ -181,17 +181,18 @@ export function HighwaterHomePage() {
       <section className="border-y border-[var(--hw-border)]/70 bg-white">
         <div className="mx-auto max-w-[1180px] px-5 py-14 md:py-16">
           <HwCard variant="navy" className="md:p-10">
-            <p className="hw-label text-[var(--hw-champagne)]">Licensed partner</p>
+            <p className="hw-label text-[var(--hw-champagne)]">Independent platform</p>
             <h2 className="mt-3 text-2xl text-[var(--hw-ivory)] md:text-3xl">
-              Who provides insurance services?
+              How Highwater Capital works
             </h2>
             <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[color-mix(in_srgb,var(--hw-ivory)_84%,transparent)] md:text-base">
-              <strong className="font-semibold text-white">RHP Insurance</strong>{" "}
-              is the licensed insurance service provider for authorized
-              campaigns. Highwater Capital operates this educational website and
-              customer acquisition experience. ALTUS is the private CRM used by
-              agents — customers never need an ALTUS login to take the quiz or
-              request a consultation.
+              Highwater Capital is an independent educational and marketing
+              platform. ALTUS is the private CRM and workflow system that stores
+              Highwater leads for internal follow-up — customers never need an
+              ALTUS login. Where regulated services are available, they are
+              provided independently by appropriately licensed professionals;
+              Highwater does not act as a licensed insurance agency or
+              investment adviser.
             </p>
           </HwCard>
         </div>

@@ -89,9 +89,9 @@ export function HighwaterPublicShell({
             />
             <p className="mt-5 max-w-md text-sm leading-relaxed text-[color-mix(in_srgb,var(--hw-ivory)_82%,transparent)]">
               Educational retirement income, annuity, and life insurance
-              resources for people planning their next chapter. Licensed
-              insurance consultations for authorized campaigns are provided by
-              RHP Insurance.
+              resources for people planning their next chapter. Explore your
+              retirement priorities, better understand your options, and take
+              the next step toward an informed financial future.
             </p>
           </div>
           <div>

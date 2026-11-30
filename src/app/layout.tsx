@@ -49,7 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
         template: "%s · Highwater Capital",
       },
       description:
-        "Explore retirement income, annuities, and life insurance options. Take the free Highwater Capital retirement quiz — licensed consultations by RHP Insurance.",
+        "Educational retirement income, annuity, and life insurance resources for people planning their next chapter. Explore your options with Highwater Capital.",
       icons: {
         icon: [
           { url: "/brand/highwater/favicon-32.png", sizes: "32x32", type: "image/png" },

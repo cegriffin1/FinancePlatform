@@ -20,7 +20,12 @@ export type AssessmentFunnelEvent =
   | "assessment_completed"
   | "contact_submitted"
   | "appointment_requested"
-  | "appointment_confirmed";
+  | "appointment_confirmed"
+  | "next_step_selected"
+  | "callback_requested"
+  | "resources_requested"
+  | "nurture_enrolled"
+  | "unsubscribed";
 
 type AnalyticsParams = Record<string, string | number | boolean | null | undefined>;
 

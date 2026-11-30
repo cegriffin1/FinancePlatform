@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   BriefcaseBusiness,
   CalendarCheck,
   ChartNoAxesCombined,
@@ -8,6 +9,7 @@ import {
   Landmark,
   LockKeyhole,
   MapPin,
+  PhoneCall,
   ShieldCheck,
   TrendingUp,
   UsersRound,
@@ -23,6 +25,9 @@ export const HW_ICONS = {
   legacyPlanning: UsersRound,
   lifeInsurance: HeartPulse,
   consultation: CalendarCheck,
+  calendarCheck: CalendarCheck,
+  phoneCall: PhoneCall,
+  bookOpen: BookOpen,
   stateSelection: MapPin,
   employment: BriefcaseBusiness,
   retirementAssets: Landmark,

@@ -619,6 +619,32 @@ export default function LeadDetailPage({
             "—"}{" "}
           · version {lead.assessment_answers.quiz_version ?? "—"}
         </p>
+        <div className="mt-3 flex flex-wrap gap-2 text-xs">
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">
+            Next step: {lead.assessment_answers.next_step ?? "—"}
+          </span>
+          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">
+            Distribution: {lead.distribution_status ?? "unassigned"}
+          </span>
+          {(typeof lead.assessment_answers.tags === "string"
+            ? (() => {
+                try {
+                  const parsed = JSON.parse(lead.assessment_answers.tags);
+                  return Array.isArray(parsed) ? parsed : [];
+                } catch {
+                  return lead.assessment_answers.tags.split(",");
+                }
+              })()
+            : []
+          ).map((tag: string) => (
+            <span
+              key={tag}
+              className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600"
+            >
+              {String(tag).trim()}
+            </span>
+          ))}
+        </div>
         <div className="mt-4 space-y-4 text-sm">
           <AssessmentGroup title="Personal profile">
             <Row

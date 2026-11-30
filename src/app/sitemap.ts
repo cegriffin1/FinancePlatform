@@ -3,6 +3,7 @@ import {
   getAppOrigin,
   getPublicMarketingOrigin,
 } from "@/lib/brand/siteMode";
+import { listResources } from "@/domain/education/resourceContent";
 import { resolveSupabaseTarget } from "@/lib/environmentIdentity";
 
 /**
@@ -54,6 +55,32 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: now,
       changeFrequency: "weekly",
       priority: 0.85,
+    });
+  }
+
+  // Reviewed educational resources (no confirmation/session URLs).
+  for (const resource of listResources()) {
+    entries.push({
+      url: `${marketing}/resources/${resource.category}/${resource.slug}`,
+      lastModified: new Date(resource.reviewedAt),
+      changeFrequency: "monthly",
+      priority: 0.65,
+    });
+  }
+  for (const category of [
+    "retirement-planning",
+    "annuities",
+    "retirement-income",
+    "life-insurance",
+    "legacy-planning",
+    "videos",
+    "guides",
+  ] as const) {
+    entries.push({
+      url: `${marketing}/resources/${category}`,
+      lastModified: now,
+      changeFrequency: "weekly",
+      priority: 0.6,
     });
   }
 

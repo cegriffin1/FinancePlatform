@@ -6,7 +6,12 @@ import { HighwaterResultsPanel } from "@/components/assessment/HighwaterResultsP
 import { HighwaterMark } from "@/components/brand/HighwaterMark";
 import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { cn } from "@/lib/cn";
-import { HIGHWATER_BRAND } from "@/domain/brand/highwater";
+import {
+  HIGHWATER_BRAND,
+  RETIREMENT_NEXT_STEP_OPTIONS,
+  type RetirementNextStepId,
+} from "@/domain/brand/highwater";
+import { HwIcon } from "@/components/highwater/ui/HwIcon";
 import {
   HIGHWATER_CONSENT_EDUCATION_TEXT,
   HIGHWATER_CONSENT_MARKETING_TEXT,
@@ -42,6 +47,8 @@ type Phase =
   | "bridge_money"
   | "questions"
   | "contact"
+  | "next_step"
+  | "callback"
   | "schedule"
   | "analyzing"
   | "results"
@@ -95,6 +102,9 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   const [bookedSlotLabel, setBookedSlotLabel] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [sessionBootError, setSessionBootError] = useState<string | null>(null);
+  const [nextStepChoice, setNextStepChoice] =
+    useState<RetirementNextStepId | null>(null);
+  const [appointmentConfirmed, setAppointmentConfirmed] = useState(false);
   const sessionInit = useRef(false);
 
   const current = engine.nextQuestion(answers);
@@ -390,8 +400,62 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     }
   }
 
+  async function recordNextStep(
+    nextStep: RetirementNextStepId,
+    callback?: { preferredContact: string; preferredCallbackWindow: string },
+  ) {
+    if (!sessionId || !resumeToken || !leadId) return;
+    const option = RETIREMENT_NEXT_STEP_OPTIONS.find((o) => o.id === nextStep);
+    try {
+      await fetch("/api/public/retirement-next-step", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          resumeToken,
+          leadId,
+          nextStep,
+          tags: option ? [...option.tags] : [],
+          preferredCallbackContact: callback?.preferredContact,
+          preferredCallbackWindow: callback?.preferredCallbackWindow,
+        }),
+      });
+    } catch {
+      /* confirmation pages still work offline from sessionStorage */
+    }
+    trackAssessmentFunnelEvent("next_step_selected", {
+      dedupeKey: `ret_next:${leadId}:${nextStep}`,
+      organization_slug: props.organizationSlug,
+      campaign_slug: props.campaignSlug,
+      next_step: nextStep,
+    });
+    if (nextStep === "callback") {
+      trackAssessmentFunnelEvent("callback_requested", {
+        dedupeKey: `ret_cb:${leadId}`,
+        organization_slug: props.organizationSlug,
+        campaign_slug: props.campaignSlug,
+      });
+    }
+    if (nextStep === "resources") {
+      trackAssessmentFunnelEvent("resources_requested", {
+        dedupeKey: `ret_res:${leadId}`,
+        organization_slug: props.organizationSlug,
+        campaign_slug: props.campaignSlug,
+      });
+    }
+    void patchSession({
+      action: "answer",
+      questionId: "next_step",
+      value: nextStep,
+    });
+  }
+
   function goBack() {
-    if (phase === "schedule") {
+    if (phase === "schedule" || phase === "callback") {
+      setPhase("next_step");
+      return;
+    }
+    if (phase === "next_step") {
       setPhase("contact");
       return;
     }
@@ -499,8 +563,8 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
           campaign_slug: props.campaignSlug,
         });
       }
-      // Q20 — consultation scheduler (not counted as a quiz question).
-      setPhase("schedule");
+      // Q20 — three-option next step (consultation / callback / resources).
+      setPhase("next_step");
       try {
         sessionStorage.removeItem(
           storageKey(props.organizationSlug, props.campaignSlug),
@@ -574,6 +638,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     if (phase === "bridge_money") return Math.max(8, pathMeta.percent);
     if (phase === "questions") return Math.max(8, pathMeta.percent);
     if (phase === "contact") return 90;
+    if (phase === "next_step" || phase === "callback") return 92;
     if (phase === "schedule") return 96;
     if (phase === "analyzing") return 93;
     if (phase === "results") return 97;
@@ -629,8 +694,10 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
               <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
                 {phase === "contact"
                   ? "CONTACT"
-                  : phase === "schedule"
-                    ? "QUESTION 20 · SCHEDULER"
+                  : phase === "next_step" ||
+                      phase === "callback" ||
+                      phase === "schedule"
+                    ? "QUESTION 20"
                     : phase === "bridge_money"
                       ? "YOUR MONEY"
                       : phase === "questions"
@@ -639,6 +706,8 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
               </p>
               {(history.length > 0 ||
                 phase === "contact" ||
+                phase === "next_step" ||
+                phase === "callback" ||
                 phase === "schedule" ||
                 phase === "bridge_money") && (
                 <button
@@ -909,6 +978,45 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
           />
         )}
 
+        {phase === "next_step" && sessionId && resumeToken && leadId ? (
+          <NextStepSelection
+            organizationSlug={props.organizationSlug}
+            campaignSlug={props.campaignSlug}
+            sessionId={sessionId}
+            resumeToken={resumeToken}
+            leadId={leadId}
+            onSelectConsultation={() => {
+              setNextStepChoice("consultation");
+              setPhase("schedule");
+            }}
+            onSelectCallback={() => {
+              setNextStepChoice("callback");
+              setPhase("callback");
+            }}
+            onSelectResources={async () => {
+              setNextStepChoice("resources");
+              await recordNextStep("resources");
+              window.location.assign(
+                "/assessment/retirement/confirmation/resources",
+              );
+            }}
+          />
+        ) : null}
+
+        {phase === "callback" && sessionId && resumeToken && leadId ? (
+          <CallbackPreferenceStep
+            preferredContact={preferredContact}
+            onSubmit={async (input) => {
+              setPreferredContact(input.preferredContact);
+              await recordNextStep("callback", input);
+              window.location.assign(
+                "/assessment/retirement/confirmation/callback",
+              );
+            }}
+            onBack={() => setPhase("next_step")}
+          />
+        ) : null}
+
         {phase === "schedule" && sessionId && resumeToken && leadId ? (
           <ConsultationSchedulerStep
             questionLabel="When would you like to schedule your free consultation?"
@@ -918,8 +1026,9 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
             resumeToken={resumeToken}
             leadId={leadId}
             preferredContact={preferredContact}
-            onBooked={(result) => {
+            onBooked={async (result) => {
               setAppointmentRequested(true);
+              setAppointmentConfirmed(result.confirmed);
               setIcsPath(result.icsPath);
               setBookedSlotLabel(result.label);
               setAppointmentConfirmedMessage(
@@ -927,6 +1036,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
                   ? `Consultation reserved for ${result.label}.`
                   : result.message,
               );
+              await recordNextStep("consultation");
               void patchSession({
                 action: "answer",
                 questionId: "consultation_scheduler",
@@ -948,15 +1058,65 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
                   campaign_slug: props.campaignSlug,
                 });
               }
-              setPhase("done");
+              try {
+                sessionStorage.setItem(
+                  "hw_ret_confirmation",
+                  JSON.stringify({
+                    nextStep: "consultation",
+                    confirmed: result.confirmed,
+                    label: result.label,
+                    icsPath: result.icsPath,
+                    preferredContact,
+                  }),
+                );
+              } catch {
+                /* ignore */
+              }
+              window.location.assign(
+                "/assessment/retirement/confirmation/consultation",
+              );
             }}
-            onSkip={(message) => {
+            onSkip={async (message) => {
               setAppointmentRequested(false);
               setAppointmentConfirmedMessage(message);
-              setPhase("done");
+              await recordNextStep("consultation");
+              try {
+                sessionStorage.setItem(
+                  "hw_ret_confirmation",
+                  JSON.stringify({
+                    nextStep: "consultation",
+                    confirmed: false,
+                    message,
+                    preferredContact,
+                  }),
+                );
+              } catch {
+                /* ignore */
+              }
+              window.location.assign(
+                "/assessment/retirement/confirmation/consultation",
+              );
             }}
             onFallbackRequest={async (input) => {
               await submitAppointmentPreference(input);
+              await recordNextStep("consultation");
+              try {
+                sessionStorage.setItem(
+                  "hw_ret_confirmation",
+                  JSON.stringify({
+                    nextStep: "consultation",
+                    confirmed: false,
+                    label: `${input.preferredDate} ${input.preferredTime}`,
+                    preferredContact: input.preferredContact,
+                    timeZone: input.timeZone,
+                  }),
+                );
+              } catch {
+                /* ignore */
+              }
+              window.location.assign(
+                "/assessment/retirement/confirmation/consultation",
+              );
             }}
           />
         ) : null}
@@ -1205,9 +1365,161 @@ function ContactForm({
         disabled={submitting}
         className="mt-6 min-h-12 w-full rounded-md bg-[var(--altus-blue)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 sm:w-auto"
       >
-        {submitting ? "Saving…" : "Continue to consultation scheduling"}
+        {submitting ? "Saving…" : "Continue to next steps"}
       </button>
     </form>
+  );
+}
+
+function NextStepSelection(props: {
+  organizationSlug: string;
+  campaignSlug: string;
+  sessionId: string;
+  resumeToken: string;
+  leadId: string;
+  onSelectConsultation: () => void;
+  onSelectCallback: () => void;
+  onSelectResources: () => void | Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="rounded-[16px] border border-[var(--altus-border)] bg-white p-6 shadow-[var(--altus-shadow)] md:p-8">
+      <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
+        QUESTION 20
+      </p>
+      <h2 className="mt-2 text-xl font-bold text-[var(--altus-text)] md:text-2xl">
+        How would you like to take the next step?
+      </h2>
+      <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+        Choose the option that best fits your needs. There is no obligation to
+        purchase anything.
+      </p>
+      <div className="mt-6 grid gap-3">
+        {RETIREMENT_NEXT_STEP_OPTIONS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                if (option.id === "consultation") props.onSelectConsultation();
+                else if (option.id === "callback") props.onSelectCallback();
+                else await props.onSelectResources();
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="flex min-h-[5.5rem] items-start gap-4 rounded-2xl border border-[var(--altus-border)] bg-[var(--altus-soft)]/40 p-4 text-left transition hover:border-[var(--altus-blue)] hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--altus-blue)] disabled:opacity-60"
+          >
+            <span className="mt-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--hw-border)] bg-white">
+              <HwIcon name={option.icon} size="md" />
+            </span>
+            <span>
+              <span className="block text-base font-bold text-[var(--altus-text)]">
+                {option.label}
+              </span>
+              <span className="mt-1 block text-sm leading-relaxed text-[var(--altus-text-secondary)]">
+                {option.description}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CallbackPreferenceStep(props: {
+  preferredContact: string;
+  onSubmit: (input: {
+    preferredContact: string;
+    preferredCallbackWindow: string;
+  }) => Promise<void>;
+  onBack: () => void;
+}) {
+  const [preferredContact, setPreferredContact] = useState(
+    props.preferredContact || "Phone",
+  );
+  const [windowPref, setWindowPref] = useState("Morning (9am–12pm)");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <section className="rounded-[16px] border border-[var(--altus-border)] bg-white p-6 shadow-[var(--altus-shadow)] md:p-8">
+      <p className="text-[11px] font-bold tracking-[0.14em] text-[var(--altus-blue)]">
+        CALLBACK PREFERENCES
+      </p>
+      <h2 className="mt-2 text-xl font-bold text-[var(--altus-text)] md:text-2xl">
+        How should we reach you?
+      </h2>
+      <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+        Share your preferred contact method and a convenient callback window.
+        Availability depends on authorized follow-up capacity.
+      </p>
+      <label className="mt-5 block space-y-1 text-sm font-semibold">
+        Preferred contact method
+        <select
+          className="min-h-11 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2 text-sm font-normal"
+          value={preferredContact}
+          onChange={(e) => setPreferredContact(e.target.value)}
+        >
+          <option value="Phone">Phone</option>
+          <option value="Email">Email</option>
+          <option value="SMS">SMS</option>
+        </select>
+      </label>
+      <label className="mt-4 block space-y-1 text-sm font-semibold">
+        Preferred callback window
+        <select
+          className="min-h-11 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2 text-sm font-normal"
+          value={windowPref}
+          onChange={(e) => setWindowPref(e.target.value)}
+        >
+          <option>Morning (9am–12pm)</option>
+          <option>Afternoon (12pm–4pm)</option>
+          <option>Evening (4pm–7pm)</option>
+          <option>Anytime during business hours</option>
+        </select>
+      </label>
+      {error ? (
+        <p className="mt-3 text-sm text-[var(--altus-danger)]" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="mt-6 flex flex-wrap gap-3">
+        <button
+          type="button"
+          className="min-h-11 rounded-md border border-[var(--altus-border)] px-4 text-sm font-semibold"
+          onClick={props.onBack}
+          disabled={busy}
+        >
+          Back
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          className="min-h-11 rounded-md bg-[var(--altus-blue)] px-4 text-sm font-semibold text-white disabled:opacity-60"
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await props.onSubmit({
+                preferredContact,
+                preferredCallbackWindow: windowPref,
+              });
+            } catch (err) {
+              setError(
+                err instanceof Error ? err.message : "Unable to save preferences",
+              );
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? "Saving…" : "Submit callback request"}
+        </button>
+      </div>
+    </section>
   );
 }
 

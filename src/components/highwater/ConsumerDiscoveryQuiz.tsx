@@ -287,9 +287,9 @@ export function ConsumerDiscoveryQuiz() {
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-[var(--hw-slate)] md:text-base">
           A short educational interest quiz — separate from the full retirement
-          assessment above. Authorized Florida life insurance consultations are
-          provided by RHP Insurance. Retirement and annuity intake remain gated
-          until separately authorized.
+          assessment above. Highwater Capital is an independent educational
+          platform. Authorized life insurance consultations, where available,
+          are offered only through separately authorized partner campaigns.
         </p>
         <p className="mt-3 text-sm">
           <Link
