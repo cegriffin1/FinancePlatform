@@ -13,8 +13,10 @@
 | Standalone | https://www.highwaterctl.com/assessment/retirement |
 | Founder preview (auth) | https://app.highwaterctl.com/app/founder/retirement-preview |
 | Rollback | prior Ready deploy `dpl_B8LDEEvkwoSyu4YzoBEMK6gf7wHK` |
-| New deploy ID | _(filled after ship)_ |
-| Git commit | _(filled after commit)_ |
+| New deploy ID | `dpl_2fV3UAYjGpFwBXCAZLwsQmxWS4Mg` |
+| Git commit | `67cd419` (build fix) / `dbf33e2` (feature) |
+| Rollback | `dpl_B8LDEEvkwoSyu4YzoBEMK6gf7wHK` |
+| Inspect | https://vercel.com/griffinjr25-7517s-projects/altus/2fV3UAYjGpFwBXCAZLwsQmxWS4Mg |
 
 ## What changed
 
