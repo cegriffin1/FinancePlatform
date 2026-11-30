@@ -24,6 +24,27 @@
   --altus-radius-lg: 12px;
   --altus-max: 1180px;
 
+  /* Highwater Capital public marketing tokens (navy + gold — distinct from ALTUS blue) */
+  --hw-navy: #0b1626;
+  --hw-navy-deep: #17283e;
+  --hw-ink: #0b1626;
+  --hw-gold: #b58b42;
+  --hw-champagne: #e2c487;
+  --hw-gold-accessible: #967132;
+  --hw-ivory: #f7f4ee;
+  --hw-white: #ffffff;
+  --hw-slate: #635f58;
+  --hw-border: #d9cbaf;
+  --hw-muted: #635f58;
+  --hw-line: #d9cbaf;
+  --hw-soft: #f7f4ee;
+  --hw-accent: #967132;
+  --hw-shadow: 0 1px 2px rgba(11, 22, 38, 0.04), 0 8px 24px rgba(11, 22, 38, 0.06);
+  --hw-shadow-lg: 0 2px 6px rgba(11, 22, 38, 0.06), 0 16px 40px rgba(11, 22, 38, 0.1);
+  --hw-radius: 18px;
+  --font-hw-display: var(--font-playfair), "Playfair Display", Georgia, serif;
+  --font-hw-body: var(--font-inter), "Inter", system-ui, sans-serif;
+
   /* Bridge existing shell tokens → ALTUS */
   --bg: var(--altus-section);
   --bg-elevated: var(--altus-white);
@@ -79,4 +100,128 @@ a {
 
 ::selection {
   background: color-mix(in srgb, var(--altus-blue) 22%, white);
+}
+
+/* Public Highwater Capital surface — scoped so ALTUS CRM styles stay intact */
+.hw-public {
+  color: var(--hw-ink);
+  background:
+    radial-gradient(1200px 520px at 8% -10%, color-mix(in srgb, var(--hw-champagne) 28%, transparent), transparent 60%),
+    radial-gradient(900px 480px at 92% 0%, color-mix(in srgb, var(--hw-navy) 8%, transparent), transparent 55%),
+    linear-gradient(180deg, var(--hw-ivory) 0%, #ffffff 42%, var(--hw-ivory) 100%);
+  font-family: var(--font-hw-body);
+  text-rendering: optimizeLegibility;
+}
+
+.hw-public ::selection {
+  background: color-mix(in srgb, var(--hw-gold) 28%, white);
+}
+
+.hw-public h1,
+.hw-public h2,
+.hw-public h3,
+.hw-public .hw-display {
+  font-family: var(--font-hw-display);
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.hw-public .hw-label {
+  font-family: var(--font-hw-body);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--hw-gold-accessible);
+}
+
+.hw-public a:focus-visible,
+.hw-public button:focus-visible,
+.hw-public input:focus-visible,
+.hw-public select:focus-visible,
+.hw-public textarea:focus-visible {
+  outline: 2px solid var(--hw-navy);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hw-public *,
+  .hw-public *::before,
+  .hw-public *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes hw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hw-public .hw-animate-rise {
+  animation: hw-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hw-public .hw-animate-rise-delay {
+  animation: hw-rise 800ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.hw-public .hw-animate-rise-delay-2 {
+  animation: hw-rise 850ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both;
+}
+
+/*
+ * Bridge ALTUS assessment token names → Highwater navy/gold when
+ * `visualTheme="highwater"` is set. Does not affect authenticated CRM chrome.
+ */
+.hw-assessment-theme {
+  --altus-blue: var(--hw-navy);
+  --altus-blue-deep: var(--hw-navy-deep);
+  --altus-navy: var(--hw-navy);
+  --altus-soft: color-mix(in srgb, var(--hw-champagne) 28%, white);
+  --altus-section: var(--hw-ivory);
+  --altus-border: var(--hw-border);
+  --altus-border-strong: var(--hw-border);
+  --altus-text: var(--hw-navy);
+  --altus-text-secondary: var(--hw-slate);
+  --altus-shadow: var(--hw-shadow);
+  --altus-shadow-hover: var(--hw-shadow-lg);
+  font-family: var(--font-hw-body);
+}
+
+.hw-assessment-theme h1,
+.hw-assessment-theme h2,
+.hw-assessment-theme h3 {
+  font-family: var(--font-hw-display);
+  letter-spacing: -0.02em;
+}
+
+/* Subtle cinematic zoom for active hero slide (disabled under reduced-motion) */
+@keyframes hw-hero-kenburns {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+.hw-public .hw-hero-kenburns {
+  animation: hw-hero-kenburns 7.5s linear forwards;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hw-public .hw-hero-kenburns {
+    animation: none !important;
+  }
 }

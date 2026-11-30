@@ -14,6 +14,10 @@ import {
   isPublicConsumerPath,
   LAUNCH_GATE_CLOSED_CODE,
 } from "@/lib/launchGate";
+import {
+  parseConsumerCampaignPath,
+  resolveSyntheticIntakeAuth,
+} from "@/infrastructure/security/stagingSyntheticIntake";
 
 /**
  * Session refresh + internal route protection + Highwater launch gate.
@@ -43,7 +47,7 @@ export async function middleware(request: NextRequest) {
         return NextResponse.json(
           {
             error:
-              "Highwater Capital consumer intake is not publicly available yet.",
+              "Consumer intake is not publicly available yet.",
             code: LAUNCH_GATE_CLOSED_CODE,
           },
           { status: 403 },
@@ -103,12 +107,24 @@ export async function middleware(request: NextRequest) {
         stagingOk = await userHasStagingSystemRoleMembership(user);
       }
     }
-    if (!highwaterOk && !stagingOk) {
+    // Campaign-scoped synthetic cookie/header — never opens global launch.
+    let syntheticOk = false;
+    if (!highwaterOk && !stagingOk && isStagingSupabaseTarget()) {
+      const campRef = parseConsumerCampaignPath(pathname);
+      if (campRef) {
+        syntheticOk = (await resolveSyntheticIntakeAuth(request, campRef)).ok;
+      } else if (pathname.startsWith("/api/public/synthetic-intake/")) {
+        syntheticOk = true;
+      } else if (isPublicConsumerApiPath(pathname)) {
+        syntheticOk = (await resolveSyntheticIntakeAuth(request)).ok;
+      }
+    }
+    if (!highwaterOk && !stagingOk && !syntheticOk) {
       if (isPublicConsumerApiPath(pathname)) {
         return NextResponse.json(
           {
             error:
-              "Highwater Capital consumer intake is not publicly available yet.",
+              "Consumer intake is not publicly available yet.",
             code: LAUNCH_GATE_CLOSED_CODE,
           },
           { status: 403 },
@@ -128,6 +144,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/auth/set-password") ||
     pathname.startsWith("/reset-password") ||
     pathname.startsWith("/auth/callback") ||
+    pathname.startsWith("/auth/session-bridge") ||
     pathname.startsWith("/auth/password-setup") ||
     pathname.startsWith("/auth/error") ||
     pathname.startsWith("/forgot-password");
@@ -149,7 +166,55 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/app", request.url));
   }
 
-  return response;
+  // Host-aware site mode for Highwater public vs ALTUS app.
+  // Preview query/cookie overrides are disabled on Vercel production.
+  const host = request.headers.get("host");
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const { allowSiteModePreviewOverrides, resolveSiteMode } = await import(
+    "@/lib/brand/siteMode"
+  );
+  const previewOk = allowSiteModePreviewOverrides();
+  const forcePublic =
+    previewOk &&
+    (request.nextUrl.searchParams.get("site") === "highwater" ||
+      request.cookies.get("altus_site_mode")?.value === "public");
+  const siteMode = resolveSiteMode({
+    host,
+    forwardedHost,
+    forcePublic,
+  });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-altus-site-mode", siteMode);
+  if (forcePublic) requestHeaders.set("x-altus-force-public", "1");
+
+  const nextResponse = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  // Preserve auth cookies set on the earlier response.
+  for (const cookie of response.cookies.getAll()) {
+    nextResponse.cookies.set(cookie);
+  }
+
+  // Keep private / staging surfaces out of search indexes.
+  const noindex =
+    isInternal ||
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/auth/") ||
+    pathname === "/login" ||
+    pathname.startsWith("/forgot-password") ||
+    pathname.startsWith("/reset-password") ||
+    pathname.startsWith("/assessment/unavailable") ||
+    pathname.startsWith("/privacy/request") ||
+    process.env.ALTUS_FORCE_NOINDEX === "true" ||
+    process.env.ALTUS_ENVIRONMENT === "staging" ||
+    process.env.VERCEL_ENV === "preview" ||
+    isStagingSupabaseTarget();
+
+  if (noindex) {
+    nextResponse.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+
+  return nextResponse;
 }
 
 export const config = {

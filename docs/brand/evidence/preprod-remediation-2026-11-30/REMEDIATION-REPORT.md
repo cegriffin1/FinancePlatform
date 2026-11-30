@@ -6,6 +6,8 @@
 
 ## Overall verdict: **ENGINEERING READY FOR FOUNDER GATES — NOT DEPLOYED**
 
+**Update 2026-11-30:** Google Search Console Domain property verified by founder. GSC is **no longer** a deployment blocker. See `LAUNCH-READINESS-2026-11-30.md`.
+
 Engineering blockers that can be fixed without founder credentials are resolved. Remaining items are founder / counsel / Cloudflare dashboard actions.
 
 ---

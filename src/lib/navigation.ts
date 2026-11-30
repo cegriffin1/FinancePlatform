@@ -6,6 +6,11 @@ export const APP_NAV = [
   { href: "/app", label: "Home", permission: null },
   { href: "/app/marketing", label: "Marketing", permission: "integrations.view" },
   {
+    href: "/app/marketing/social-launch",
+    label: "Social Launch",
+    permission: "integrations.view",
+  },
+  {
     href: "/app/marketing/connected-accounts",
     label: "Connected Accounts",
     permission: "integrations.view",

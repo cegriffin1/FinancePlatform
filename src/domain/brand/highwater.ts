@@ -2,9 +2,10 @@
 
 export const HIGHWATER_BRAND = {
   name: "Highwater Capital",
-  positioning: "Clarity for your financial future.",
-  description: "Independent financial education and advisor matching.",
-  assessmentLabel: "RETIREMENT OPPORTUNITY ASSESSMENT",
+  positioning: "Your Future. Your Retirement. Your Peace of Mind.",
+  description:
+    "Consumer education on retirement income, annuities, and life insurance — with licensed consultations by RHP Insurance for authorized campaigns.",
+  assessmentLabel: "FREE RETIREMENT QUIZ",
 } as const;
 
 export const EDUCATION_VS_ADVICE_DISCLAIMER =

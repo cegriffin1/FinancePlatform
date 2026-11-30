@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AltusMark } from "@/components/brand/AltusLogo";
 import { APP_NAV } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
 
@@ -28,10 +29,18 @@ export function AppSidebar({
       )}
     >
       <div className="mb-8 px-2">
-        <p className="text-xs uppercase tracking-[0.18em] text-[var(--ink-muted)]">
-          ALTUS
-        </p>
-        <h1 className="mt-2 text-xl font-semibold leading-none tracking-tight">
+        <div className="flex items-center gap-2.5">
+          <AltusMark className="h-7 w-7" />
+          <div>
+            <p className="text-sm font-semibold tracking-[0.08em] text-[var(--ink)]">
+              ALTUS
+            </p>
+            <p className="text-[10px] font-medium text-[var(--ink-muted)]">
+              By Highwater Capital
+            </p>
+          </div>
+        </div>
+        <h1 className="mt-4 text-lg font-semibold leading-none tracking-tight">
           {orgName ?? "Your organization"}
         </h1>
       </div>
