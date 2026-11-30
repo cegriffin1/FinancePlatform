@@ -6,9 +6,27 @@ import {
 } from "@/application/growth/simulationStore";
 import { recordCampaignView } from "@/application/growth/campaignService";
 import { DurableProspectService } from "@/application/growth/DurableProspectService";
+import { publicLaunchCampaignBlock } from "@/infrastructure/security/publicLaunchCampaignAllowlist";
 import { isSupabaseDataMode } from "@/lib/dataMode";
+import { isPublicConsumerLaunchOpen } from "@/lib/launchGate";
+import { isStagingSupabaseTarget } from "@/lib/environmentIdentity";
 
 type Params = Promise<{ organizationSlug: string; campaignSlug: string }>;
+
+/**
+ * Public campaign pages: when consumer launch is open, only allowlisted
+ * campaigns may render an intake journey. Non-allowlisted campaigns
+ * (including retirement) return 404 so visitors are not shown an
+ * unauthorized financial data collection UI.
+ *
+ * Staging Supabase targets may still render for engineering previews.
+ */
+function assertCampaignMayRender(organizationSlug: string, campaignSlug: string) {
+  if (isStagingSupabaseTarget()) return;
+  if (!isPublicConsumerLaunchOpen()) return;
+  const block = publicLaunchCampaignBlock({ organizationSlug, campaignSlug });
+  if (block) notFound();
+}
 
 export default async function PublicCampaignPage({
   params,
@@ -16,6 +34,7 @@ export default async function PublicCampaignPage({
   params: Params;
 }) {
   const { organizationSlug, campaignSlug } = await params;
+  assertCampaignMayRender(organizationSlug, campaignSlug);
 
   if (isSupabaseDataMode()) {
     const durable = new DurableProspectService();
