@@ -7,6 +7,8 @@ import {
 } from "@/application/life-insurance/assessmentDefinition";
 import { FLORIDA_RETIREMENT_ANNUITY_CONSULTATION_V1 } from "@/application/retirement/annuityConsultationDefinition";
 import {
+  ACTIVE_RETIREMENT_ASSESSMENT,
+  RETIREMENT_OPPORTUNITY_V1,
   getRetirementAssessmentDefinition,
 } from "@/application/retirement/assessmentDefinition";
 import { DataModeError } from "@/lib/dataMode";
@@ -149,7 +151,7 @@ export async function POST(request: Request) {
         .qualification_template_key ??
       (campaign as { assessment_template_key?: string })
         .assessment_template_key ??
-      RETIREMENT_OPPORTUNITY_V1.key;
+      ACTIVE_RETIREMENT_ASSESSMENT.key;
     const session = await durable.createSession({
       campaign_id: campaign.id as string,
       organization_id: orgId,

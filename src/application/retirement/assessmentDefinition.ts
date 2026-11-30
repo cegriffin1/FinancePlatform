@@ -521,16 +521,26 @@ import { RETIREMENT_OPPORTUNITY_V3 } from "@/application/retirement/retirementOp
 /** Active public assessment — v3 24-point profile + Q25 calendar. */
 export const ACTIVE_RETIREMENT_ASSESSMENT = RETIREMENT_OPPORTUNITY_V3;
 
+export type RetirementAssessmentDefinition = {
+  key: string;
+  version: string;
+  title: string;
+  questions: AssessmentQuestionDef[];
+  parent_key?: string;
+};
+
 /** Resolve definition by key for historical session reads (never rewrite past answers). */
-export function getRetirementAssessmentDefinition(key?: string | null) {
+export function getRetirementAssessmentDefinition(
+  key?: string | null,
+): RetirementAssessmentDefinition {
   const k = String(key ?? "").trim().toLowerCase();
   if (k === "retirement-opportunity-v1" || k === "v1") {
-    return RETIREMENT_OPPORTUNITY_V1;
+    return RETIREMENT_OPPORTUNITY_V1 as RetirementAssessmentDefinition;
   }
   if (k === "retirement-opportunity-v2" || k === "v2") {
-    return RETIREMENT_OPPORTUNITY_V2;
+    return RETIREMENT_OPPORTUNITY_V2 as RetirementAssessmentDefinition;
   }
-  return RETIREMENT_OPPORTUNITY_V3;
+  return RETIREMENT_OPPORTUNITY_V3 as RetirementAssessmentDefinition;
 }
 
 export function getApplicableQuestions(

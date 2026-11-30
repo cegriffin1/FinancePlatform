@@ -1,6 +1,7 @@
 import {
   getApplicableQuestions,
   getRetirementAssessmentDefinition,
+  type AssessmentQuestionDef,
 } from "@/application/retirement/assessmentDefinition";
 
 /**
@@ -12,11 +13,14 @@ export function pruneStaleBranchAnswers(
   answers: Record<string, string>,
   definitionKey?: string | null,
 ): Record<string, string> {
-  const definition = getRetirementAssessmentDefinition(
+  const resolved = getRetirementAssessmentDefinition(
     definitionKey ??
       answers.assessment_definition_id ??
       answers.quiz_version,
   );
+  const definition = {
+    questions: resolved.questions as AssessmentQuestionDef[],
+  };
   const applicable = new Set(
     getApplicableQuestions(answers, definition).map((q) => q.id),
   );

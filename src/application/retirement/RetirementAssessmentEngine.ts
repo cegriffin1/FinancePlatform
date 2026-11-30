@@ -29,10 +29,12 @@ const STAGE_ORDER: AssessmentStageKey[] = [
  * Defaults to ACTIVE (v3); pass assessment_definition_id for historical resumes.
  */
 export class RetirementAssessmentEngine {
-  readonly definition: typeof ACTIVE_RETIREMENT_ASSESSMENT;
+  readonly definition: ReturnType<typeof getRetirementAssessmentDefinition>;
 
   constructor(definitionKey?: string | null) {
-    this.definition = getRetirementAssessmentDefinition(definitionKey) as typeof ACTIVE_RETIREMENT_ASSESSMENT;
+    this.definition = getRetirementAssessmentDefinition(
+      definitionKey ?? ACTIVE_RETIREMENT_ASSESSMENT.key,
+    );
   }
 
   getOrderedQuestions(answers: Record<string, string>): OrderedRetirementQuestion[] {
