@@ -20,6 +20,23 @@ import {
 } from "@/infrastructure/security/stagingSyntheticIntake";
 
 /**
+ * Founder-only UI walkthrough on non-production deployments.
+ * Does not open public APIs or production aliases.
+ */
+function isFounderAssessmentPreviewPath(pathname: string): boolean {
+  if (String(process.env.VERCEL_ENV ?? "").toLowerCase() === "production") {
+    return false;
+  }
+  const flag = String(process.env.ALTUS_FOUNDER_ASSESSMENT_PREVIEW ?? "")
+    .trim()
+    .toLowerCase();
+  if (!(flag === "true" || flag === "1" || flag === "yes" || flag === "on")) {
+    return false;
+  }
+  return pathname === "/assessment/retirement" || pathname.startsWith("/assessment/retirement/");
+}
+
+/**
  * Session refresh + internal route protection + Highwater launch gate.
  * Soft-no-op when Supabase env is absent (local UI without credentials),
  * except public consumer paths remain fail-closed unless explicitly open.
@@ -38,11 +55,12 @@ export async function middleware(request: NextRequest) {
 
   const consumerPath = isPublicConsumerPath(pathname);
   const launchOpen = isPublicConsumerLaunchOpen();
+  const founderAssessmentPreview = isFounderAssessmentPreviewPath(pathname);
 
   if (!url || !anon) {
     // Without Supabase config, keep local simulation workspace usable,
     // but never open anonymous consumer intake unless explicitly allowed.
-    if (consumerPath && !launchOpen) {
+    if (consumerPath && !launchOpen && !founderAssessmentPreview) {
       if (isPublicConsumerApiPath(pathname)) {
         return NextResponse.json(
           {
@@ -95,7 +113,8 @@ export async function middleware(request: NextRequest) {
   // Production: only configured Highwater launch-tester org members.
   // Staging: also allow active members of the campaign's organization
   // (org-scoped — never a general public bypass).
-  if (consumerPath && !launchOpen) {
+  // Founder preview may open the assessment UI only — APIs stay closed.
+  if (consumerPath && !launchOpen && !founderAssessmentPreview) {
     const highwaterOk = await userIsAuthorizedHighwaterLaunchTester(user);
     let stagingOk = false;
     if (!highwaterOk && isStagingSupabaseTarget()) {
