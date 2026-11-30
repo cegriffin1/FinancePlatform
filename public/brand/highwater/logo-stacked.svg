@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 168" role="img" aria-label="Highwater Capital">
+  <defs>
+    <linearGradient id="hwGoldS" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2C487"/>
+      <stop offset="45%" stop-color="#B58B42"/>
+      <stop offset="100%" stop-color="#967132"/>
+    </linearGradient>
+  </defs>
+  <rect x="78" y="0" width="64" height="64" rx="14" fill="#0B1626"/>
+  <path d="M96 16v32M124 16v32M96 32h28" fill="none" stroke="#F7F4EE" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M92 42c6.5-8 12.5-12 18-12s11.5 4 18 12" fill="none" stroke="url(#hwGoldS)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M94 46c5.8-6.8 11.2-10 16-10s10.2 3.2 16 10" fill="none" stroke="url(#hwGoldS)" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+  <text x="110" y="108" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-weight="700" letter-spacing="0.06em" fill="#0B1626">HIGHWATER</text>
+  <text x="110" y="136" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="600" letter-spacing="0.46em" fill="#967132">CAPITAL</text>
+</svg>

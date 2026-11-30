@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Highwater Capital">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1626"/>
+      <stop offset="55%" stop-color="#17283E"/>
+      <stop offset="100%" stop-color="#0B1626"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E2C487"/>
+      <stop offset="50%" stop-color="#B58B42"/>
+      <stop offset="100%" stop-color="#967132"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <path d="M0 520c180-60 320-90 480-70s320 90 480 70 160-40 240-20v130H0Z" fill="#0B1626" opacity="0.45"/>
+  <path d="M0 560c200-50 360-70 520-40s300 70 460 40 140-30 220-10v80H0Z" fill="url(#gold)" opacity="0.18"/>
+  <rect x="96" y="168" width="88" height="88" rx="20" fill="#17283E"/>
+  <path d="M120 188v48M160 188v48M120 212h40" fill="none" stroke="#F7F4EE" stroke-width="7" stroke-linecap="round"/>
+  <path d="M112 228c10-12 18-18 28-18s18 6 28 18" fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+  <text x="210" y="212" font-family="Georgia, serif" font-size="54" font-weight="700" letter-spacing="0.06em" fill="#F7F4EE">HIGHWATER</text>
+  <text x="214" y="248" font-family="Arial, sans-serif" font-size="20" font-weight="600" letter-spacing="0.46em" fill="#E2C487">CAPITAL</text>
+  <text x="96" y="360" font-family="Georgia, serif" font-size="48" font-weight="600" fill="#F7F4EE">Your Future. Your Retirement.</text>
+  <text x="96" y="420" font-family="Georgia, serif" font-size="48" font-weight="600" fill="#F7F4EE">Your Peace of Mind.</text>
+  <text x="96" y="480" font-family="Arial, sans-serif" font-size="22" fill="#D9CBAF">Educational retirement guidance · Licensed consultations by RHP Insurance</text>
+</svg>

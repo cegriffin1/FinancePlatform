@@ -1,0 +1,18 @@
+{
+  "source": "highwater-capital-original.png",
+  "processedAt": "2026-11-30T05:27:00.000Z",
+  "method": "edge-flood + halo peel + baked-shadow remap to translucent navy; no SVG/AI redraw",
+  "files": [
+    "logo-full.png",
+    "logo-nav.png",
+    "logo-nav-mobile.png",
+    "logo-footer.png",
+    "logo-stacked.png",
+    "logo-monogram.png",
+    "logo-og.png",
+    "favicon-32.png",
+    "favicon-48.png",
+    "favicon-180.png"
+  ],
+  "evidence": "docs/brand/evidence/preprod-remediation-2026-11-30/"
+}

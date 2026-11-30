@@ -21,7 +21,12 @@ beforeEach(() => {
   resetSimStore();
   resetAppointmentRequestLocksForTests();
   delete process.env.ALTUS_DATA_MODE;
+  // Unit-test fixture only: simulate counsel-approved Highwater docs so the
+  // open-launch retirement path can exercise CRM/appointment behavior.
+  // Does NOT authorize production — never set this in real deploy env without counsel.
   process.env.HIGHWATER_PUBLIC_LAUNCH = "open";
+  process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "approved";
+  process.env.ALTUS_PUBLIC_CONSENT_APPROVED = "true";
 });
 
 /** Canonical 24-question retirement answer set used across Highwater QA. */

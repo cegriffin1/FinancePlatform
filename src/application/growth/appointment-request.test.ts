@@ -20,6 +20,11 @@ beforeEach(() => {
   resetSimStore();
   resetAppointmentRequestLocksForTests();
   delete process.env.ALTUS_DATA_MODE;
+  // Unit-test fixture only (sim store). Mirrors counsel-approved Highwater path
+  // so appointment preference tests are not blocked by the production legal gate.
+  process.env.HIGHWATER_PUBLIC_LAUNCH = "open";
+  process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "approved";
+  process.env.ALTUS_PUBLIC_CONSENT_APPROVED = "true";
 });
 
 const answers = {
