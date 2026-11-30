@@ -11,20 +11,35 @@ import { isStagingSupabaseTarget } from "@/lib/environmentIdentity";
 import { getDataMode } from "@/lib/dataMode";
 
 /**
+ * Founder-only Vercel preview surface. Never honored on production
+ * (VERCEL_ENV=production). Set ALTUS_FOUNDER_ASSESSMENT_PREVIEW=true on a
+ * preview deployment to walk the UI with synthetic/local data without
+ * enabling public production intake.
+ */
+function isFounderAssessmentPreview(): boolean {
+  if (process.env.VERCEL_ENV !== "preview") return false;
+  const v = String(process.env.ALTUS_FOUNDER_ASSESSMENT_PREVIEW ?? "")
+    .trim()
+    .toLowerCase();
+  return v === "true" || v === "1" || v === "yes" || v === "on";
+}
+
+/**
  * Direct homepage entry to the Retirement Opportunity Assessment.
  * Same engine/session/lead pipeline as campaign traffic.
  * Attribution: DIRECT_ASSESSMENT
  *
  * Public production visitors are redirected to /assessment/unavailable until
  * NEXT_PUBLIC_HIGHWATER_RETIREMENT_ASSESSMENT_ENABLED is set after founder
- * authorization. Staging + local simulation remain available for engineering
- * and synthetic testing without activating production intake.
+ * authorization. Staging + local simulation + founder preview remain available
+ * for engineering without activating production intake.
  */
 export default function DirectRetirementAssessmentPage() {
   const publiclyEnabled = isRetirementAssessmentPubliclyEnabled();
   const staging = isStagingSupabaseTarget();
   const simulation = getDataMode() === "simulation";
-  if (!publiclyEnabled && !staging && !simulation) {
+  const founderPreview = isFounderAssessmentPreview();
+  if (!publiclyEnabled && !staging && !simulation && !founderPreview) {
     redirect("/assessment/unavailable");
   }
 
