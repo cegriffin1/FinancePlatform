@@ -18,22 +18,16 @@ import {
   parseConsumerCampaignPath,
   resolveSyntheticIntakeAuth,
 } from "@/infrastructure/security/stagingSyntheticIntake";
+import {
+  isFounderAssessmentPreviewEnabled,
+  isFounderPreviewApiPath,
+} from "@/lib/founderPreview";
 
 /**
- * Founder-only UI walkthrough on non-production deployments.
- * Allows the assessment page + assessment-session API only.
- * Never opens /api/public/leads or other intake APIs.
+ * Founder-only UI + simulation APIs on non-production deployments.
+ * Production never honors these flags. Simulation preview may exercise
+ * synthetic lead/next-step/appointment APIs; never opens production launch.
  */
-function isFounderAssessmentPreviewEnabled(): boolean {
-  if (String(process.env.VERCEL_ENV ?? "").toLowerCase() === "production") {
-    return false;
-  }
-  const flag = String(process.env.ALTUS_FOUNDER_ASSESSMENT_PREVIEW ?? "")
-    .trim()
-    .toLowerCase();
-  return flag === "true" || flag === "1" || flag === "yes" || flag === "on";
-}
-
 function isFounderAssessmentPreviewPath(pathname: string): boolean {
   if (!isFounderAssessmentPreviewEnabled()) return false;
   if (
@@ -42,8 +36,7 @@ function isFounderAssessmentPreviewPath(pathname: string): boolean {
   ) {
     return true;
   }
-  // Session create/save only — required to walk questions with synthetic data.
-  return pathname.startsWith("/api/public/assessment-session");
+  return isFounderPreviewApiPath(pathname);
 }
 
 /**

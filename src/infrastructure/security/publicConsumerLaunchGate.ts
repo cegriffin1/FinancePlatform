@@ -11,9 +11,10 @@ import {
   isPublicConsumerLaunchOpen,
   LAUNCH_GATE_CLOSED_CODE,
 } from "@/lib/launchGate";
+import { isFounderSimulationPreview } from "@/lib/founderPreview";
 
 const CLOSED_MESSAGE =
-  "Highwater Capital consumer intake is not publicly available yet.";
+  "Consumer intake is not publicly available yet.";
 
 export type PublicConsumerLaunchGateOptions = {
   /** When set, staging access requires membership in this org slug. */
@@ -24,6 +25,7 @@ export type PublicConsumerLaunchGateOptions = {
  * Fail-closed gate for anonymous Highwater / public consumer intake.
  *
  * - HIGHWATER_PUBLIC_LAUNCH=open → allow
+ * - else founder simulation preview (non-production only) → allow
  * - else Highwater launch-tester org membership → allow
  * - else staging-only + membership in organizationSlug (or any staging
  *   system-role membership when slug omitted) → allow
@@ -36,6 +38,11 @@ export async function enforcePublicConsumerLaunchGate(
   opts: PublicConsumerLaunchGateOptions = {},
 ): Promise<NextResponse | null> {
   if (isPublicConsumerLaunchOpen()) {
+    return null;
+  }
+
+  // Preview-only synthetic journeys — never honored on production.
+  if (isFounderSimulationPreview()) {
     return null;
   }
 
