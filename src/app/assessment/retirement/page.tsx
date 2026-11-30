@@ -17,7 +17,12 @@ import { getDataMode } from "@/lib/dataMode";
  * enabling public production intake.
  */
 function isFounderAssessmentPreview(): boolean {
-  if (process.env.VERCEL_ENV !== "preview") return false;
+  // Never on production aliases / production target.
+  const vercelEnv = String(process.env.VERCEL_ENV ?? "").trim().toLowerCase();
+  if (vercelEnv === "production") return false;
+  if (String(process.env.VERCEL_TARGET_ENV ?? "").trim().toLowerCase() === "production") {
+    return false;
+  }
   const v = String(process.env.ALTUS_FOUNDER_ASSESSMENT_PREVIEW ?? "")
     .trim()
     .toLowerCase();
