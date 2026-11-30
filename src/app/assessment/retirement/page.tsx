@@ -55,8 +55,8 @@ export default function DirectRetirementAssessmentPage() {
     <PublicCampaignExperience
       organizationSlug={DIRECT_RETIREMENT_ORG_SLUG}
       campaignSlug={DIRECT_RETIREMENT_CAMPAIGN_SLUG}
-      headline="Build Your Retirement Profile"
-      support="Answer a few questions about your retirement, financial priorities and goals."
+      headline="Your next chapter starts here."
+      support="Discover your retirement priorities, explore your financial goals, and better understand your options with our free retirement assessment."
       cta="Start Assessment"
       thankYou={
         campaign.branding.thank_you_message ??

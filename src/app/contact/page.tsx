@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { HighwaterSimplePage } from "@/components/highwater/HighwaterSimplePage";
 import { CLIENT_LOGIN_URL } from "@/lib/brand/siteMode";
 
 export const metadata: Metadata = {
   title: "Contact",
   description:
-    "Contact Highwater Capital for partnership and platform inquiries. Client organizations sign in to ALTUS separately.",
+    "Contact Highwater Capital for educational resources and general inquiries.",
 };
 
 export default function ContactPage() {
@@ -13,20 +14,33 @@ export default function ContactPage() {
   return (
     <HighwaterSimplePage title="Contact">
       <p>
-        For partnership and platform inquiries, use your existing Highwater /
-        founder contact channel. A public generic inbox is not advertised here
-        until a verified mailbox is configured.
+        Explore our{" "}
+        <Link
+          href="/resources"
+          className="font-semibold underline underline-offset-2"
+        >
+          educational resource center
+        </Link>{" "}
+        or start from the homepage assessment when enrollment is available. A
+        public general inbox is not listed here until a verified contact channel
+        is configured.
       </p>
       <p>
-        Existing clients:{" "}
-        <a className="font-semibold underline underline-offset-2" href={loginUrl}>
-          Client Login to ALTUS
-        </a>
+        Privacy requests: use the{" "}
+        <Link
+          href="/privacy/request"
+          className="font-semibold underline underline-offset-2"
+        >
+          privacy request form
+        </Link>
         .
       </p>
       <p>
-        Consumers seeking an insurance consultation should use the relevant RHP
-        Insurance partner page — no ALTUS account required.
+        Authorized agents:{" "}
+        <a className="font-semibold underline underline-offset-2" href={loginUrl}>
+          Agent Login
+        </a>
+        .
       </p>
     </HighwaterSimplePage>
   );

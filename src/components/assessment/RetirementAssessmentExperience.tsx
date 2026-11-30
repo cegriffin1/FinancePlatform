@@ -745,25 +745,26 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
         ) : null}
 
         {phase === "intro" && (
-          <section className="rounded-[18px] bg-[linear-gradient(145deg,#003d73,#0074C8)] p-8 text-white shadow-[var(--altus-shadow)] md:p-10">
+          <section
+            className={
+              highwaterTheme
+                ? "rounded-[18px] bg-[linear-gradient(145deg,var(--hw-navy),var(--hw-navy-deep))] p-8 text-white shadow-[var(--hw-shadow)] md:p-10"
+                : "rounded-[18px] bg-[linear-gradient(145deg,#003d73,#0074C8)] p-8 text-white shadow-[var(--altus-shadow)] md:p-10"
+            }
+          >
             <p className="text-[11px] font-semibold tracking-[0.16em] text-white/75">
-              {brandName.toUpperCase()}
-            </p>
-            <p className="mt-2 text-sm font-medium text-white/90">
-              {HIGHWATER_BRAND.positioning}
-            </p>
-            <p className="mt-3 text-[11px] font-bold tracking-[0.14em] text-white/85">
               {HIGHWATER_BRAND.assessmentLabel}
             </p>
             <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight md:text-4xl">
-              Build Your Retirement Profile
+              Your next chapter starts here.
             </h1>
             <p className="mt-4 max-w-xl text-sm leading-relaxed text-white/90 md:text-base">
-              {HIGHWATER_BRAND.description} Discover how your retirement goals,
-              timeline, and priorities fit together — for education, not advice.
+              Discover your retirement priorities, explore your financial goals,
+              and better understand your options with our free retirement
+              assessment.
             </p>
             <p className="mt-3 text-sm font-semibold text-white/85">
-              Takes approximately 2–4 minutes.
+              Free. Educational. No obligation.
             </p>
             {sessionBootError ? (
               <div

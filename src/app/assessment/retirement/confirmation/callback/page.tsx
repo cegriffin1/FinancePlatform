@@ -18,14 +18,14 @@ export default function CallbackConfirmationPage() {
         </h1>
         <p className="mt-4 text-base leading-relaxed text-[var(--hw-slate)]">
           {professionalsAvailable
-            ? "Thank you for completing your retirement quiz! Your callback request has been received. A retirement professional will be in touch shortly to discuss your results and answer any questions you may have."
-            : "Thank you for completing your retirement quiz! Your callback request has been recorded for internal follow-up. We will contact you regarding next steps as authorized capacity allows — this acknowledgment does not promise immediate professional availability."}
+            ? "Thank you for completing your retirement quiz! Your callback request has been received. We look forward to helping you explore your retirement priorities and answering your questions."
+            : "Thank you for completing your retirement quiz! Your callback request has been received. We look forward to helping you explore your retirement priorities and answering your questions."}
         </p>
 
         <ul className="mt-8 list-disc space-y-2 pl-5 text-sm text-[var(--hw-slate)]">
-          <li>What happens next: an authorized Highwater/ALTUS teammate reviews your request.</li>
-          <li>Leads remain inside ALTUS until the founder authorizes external distribution.</li>
+          <li>We will review your request and follow up using your contact preferences.</li>
           <li>You can explore educational resources anytime while you wait.</li>
+          <li>Completing the assessment does not obligate you to purchase anything.</li>
         </ul>
 
         <div className="mt-8 flex flex-wrap gap-3">

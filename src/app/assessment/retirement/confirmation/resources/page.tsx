@@ -15,9 +15,10 @@ export default function ResourcesConfirmationPage() {
           Educational resources for your next chapter
         </h1>
         <p className="mt-4 text-base leading-relaxed text-[var(--hw-slate)]">
-          Thank you for completing your retirement quiz! We’ve put together some
+          Thank you for completing your retirement quiz! We’ve put together
           educational resources to help you better understand your retirement
-          options. Explore the resources below.
+          options. Explore the resources below and continue learning at your own
+          pace.
         </p>
 
         <div className="mt-8 grid gap-4 md:grid-cols-3">

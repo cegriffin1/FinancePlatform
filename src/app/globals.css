@@ -111,6 +111,11 @@ a {
     linear-gradient(180deg, var(--hw-ivory) 0%, #ffffff 42%, var(--hw-ivory) 100%);
   font-family: var(--font-hw-body);
   text-rendering: optimizeLegibility;
+  scroll-behavior: smooth;
+}
+
+.hw-public .hw-scroll-reveal {
+  animation: hw-rise 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .hw-public ::selection {

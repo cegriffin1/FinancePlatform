@@ -2,15 +2,15 @@
 
 export const HIGHWATER_BRAND = {
   name: "Highwater Capital",
-  positioning: "Your Future. Your Retirement. Your Peace of Mind.",
+  positioning: "Your next chapter starts here.",
   description:
     "Educational retirement income, annuity, and life insurance resources for people planning their next chapter. Explore your retirement priorities, better understand your options, and take the next step toward an informed financial future.",
-  assessmentLabel: "FREE RETIREMENT QUIZ",
+  assessmentLabel: "FREE RETIREMENT ASSESSMENT",
 } as const;
 
 /** Public disclaimer — draft for counsel review; do not treat as legally approved. */
 export const HIGHWATER_PUBLIC_DISCLAIMER =
-  "Highwater Capital is an independent educational and marketing platform. Information provided is for educational purposes only and does not constitute individualized financial, tax, legal, investment, or insurance advice. Highwater Capital does not provide insurance products or act as a licensed insurance agency or investment adviser. Where available, regulated services are provided independently by appropriately licensed and authorized professionals. Participation in the retirement assessment does not require an ALTUS account or obligate you to purchase any product or service.";
+  "Highwater Capital is an independent educational and marketing platform. Information is provided for educational purposes only and does not constitute individualized financial, tax, legal, investment or insurance advice. Highwater Capital does not provide insurance products or act as a licensed insurance agency or investment adviser. Where available, regulated services are provided independently by appropriately licensed and authorized professionals.";
 
 export const EDUCATION_VS_ADVICE_DISCLAIMER =
   "This assessment provides general educational information only. It is not individualized financial, tax, legal, or investment advice, and it does not create an advisor–client relationship. Decisions about your finances should be made with a qualified professional who understands your full situation.";

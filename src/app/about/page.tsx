@@ -1,30 +1,37 @@
 import type { Metadata } from "next";
 import { HighwaterSimplePage } from "@/components/highwater/HighwaterSimplePage";
-import { HIGHWATER_BRAND } from "@/domain/brand/highwater";
+import {
+  HIGHWATER_BRAND,
+  HIGHWATER_PUBLIC_DISCLAIMER,
+} from "@/domain/brand/highwater";
 
 export const metadata: Metadata = {
   title: `About ${HIGHWATER_BRAND.name}`,
   description:
-    "Highwater Capital builds acquisition technology and operating infrastructure for professional financial organizations. ALTUS is our technology product.",
+    "Highwater Capital is an independent educational and marketing platform helping people explore retirement priorities and options.",
 };
 
 export default function AboutPage() {
   return (
     <HighwaterSimplePage title={`About ${HIGHWATER_BRAND.name}`}>
       <p>
-        {HIGHWATER_BRAND.name} is the corporate brand for technology-enabled
-        business development serving professional organizations.
+        {HIGHWATER_BRAND.name} is an independent educational and marketing
+        platform. We help people explore retirement priorities, better understand
+        common financial concepts, and take informed next steps — at their own
+        pace.
       </p>
       <p>
-        ALTUS is a Highwater Capital technology product that provides secure
-        multi-tenant lead intake, CRM, attribution, and campaign operations. ALTUS
-        does not replace licensed professional firms.
+        Our free retirement assessment and resource center are designed for
+        education. They are not individualized advice and do not create an
+        advisor–client relationship.
       </p>
       <p>
-        We do not present Highwater Capital or ALTUS as a licensed insurance
-        agency, insurance carrier, or investment adviser unless independently
-        verified for a specific offering.
+        Where regulated services are available, they are provided independently
+        by appropriately licensed and authorized professionals. Highwater Capital
+        does not provide insurance products or act as a licensed insurance agency
+        or investment adviser.
       </p>
+      <p className="text-sm">{HIGHWATER_PUBLIC_DISCLAIMER}</p>
     </HighwaterSimplePage>
   );
 }
