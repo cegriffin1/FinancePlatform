@@ -5,8 +5,12 @@ import {
   HIGHWATER_CONSENT_MATCHING_SHARE_TEXT,
   HIGHWATER_CONSENT_PRIVACY_NOTE,
   HIGHWATER_PUBLIC_CONSENT_VERSION,
+  LIFE_INSURANCE_CONSULTATION_CONSENT_VERSION,
   PUBLIC_CONSENT_VERSION,
+  RETIREMENT_ANNUITY_CONSULTATION_CONSENT_VERSION,
   buildHighwaterConsentEvidence,
+  buildLifeInsuranceConsentEvidence,
+  buildRetirementAnnuityConsentEvidence,
   parseConsentEvidenceFromStorage,
   serializeConsentEvidenceForStorage,
 } from "./consent";
@@ -60,5 +64,63 @@ describe("Highwater consent v2.1", () => {
       HIGHWATER_CONSENT_MATCHING_SHARE_TEXT,
     );
     expect(parsed?.draft_for_legal_review).toBe(true);
+  });
+});
+
+describe("Life insurance consultation consent v1.1", () => {
+  it("clears draft_for_legal_review when founder consent approval is recorded", () => {
+    const approved = buildLifeInsuranceConsentEvidence({
+      choices: {
+        educationAcknowledged: true,
+        contactOptIn: false,
+        smsOptIn: false,
+        agencyName: "RHP Insurance",
+      },
+      founderConsentApproved: true,
+    });
+    expect(approved.version).toBe(LIFE_INSURANCE_CONSULTATION_CONSENT_VERSION);
+    expect(approved.draft_for_legal_review).toBe(false);
+    expect(approved.choices.contactOptIn).toBe(false);
+    expect(approved.choices.smsOptIn).toBe(false);
+
+    const draft = buildLifeInsuranceConsentEvidence({
+      choices: {
+        educationAcknowledged: true,
+        contactOptIn: false,
+        smsOptIn: false,
+        agencyName: "RHP Insurance",
+      },
+      founderConsentApproved: false,
+    });
+    expect(draft.draft_for_legal_review).toBe(true);
+  });
+});
+
+describe("Retirement annuity consultation consent v1.0", () => {
+  it("stays draft until retirement-specific founder approval", () => {
+    const draft = buildRetirementAnnuityConsentEvidence({
+      choices: {
+        educationAcknowledged: true,
+        contactOptIn: false,
+        smsOptIn: false,
+        agencyName: "RHP Insurance",
+      },
+      founderConsentApproved: false,
+    });
+    expect(draft.version).toBe(RETIREMENT_ANNUITY_CONSULTATION_CONSENT_VERSION);
+    expect(draft.source).toBe("rhp_florida_retirement_annuity_consultation_web");
+    expect(draft.draft_for_legal_review).toBe(true);
+    expect(draft.language.education.toLowerCase()).toContain("not investment advice");
+
+    const approved = buildRetirementAnnuityConsentEvidence({
+      choices: {
+        educationAcknowledged: true,
+        contactOptIn: true,
+        smsOptIn: false,
+        agencyName: "RHP Insurance",
+      },
+      founderConsentApproved: true,
+    });
+    expect(approved.draft_for_legal_review).toBe(false);
   });
 });

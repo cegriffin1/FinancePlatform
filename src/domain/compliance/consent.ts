@@ -90,7 +90,10 @@ export function buildHighwaterConsentEvidence(input: {
 
 /** Compact durable stamp for lead_compliance_profiles.sharing_permissions_note (text). */
 export function serializeConsentEvidenceForStorage(
-  evidence: HighwaterConsentEvidence,
+  evidence:
+    | HighwaterConsentEvidence
+    | LifeInsuranceConsentEvidence
+    | RetirementAnnuityConsentEvidence,
 ): string {
   return JSON.stringify(evidence);
 }
@@ -148,4 +151,252 @@ export const HIGHWATER_CONSENT_CONTACT_TEXT = HIGHWATER_CONSENT_MARKETING_TEXT;
 export const ASSESSMENT_TEMPLATE_KEYS = {
   BUSINESS_GROWTH: "business-growth-assessment-v1",
   RETIREMENT: "retirement-opportunity-v1",
+  FLORIDA_LIFE_INSURANCE: "florida-life-insurance-consultation-v1",
+  FLORIDA_RETIREMENT_ANNUITY: "florida-retirement-annuity-consultation-v1",
 } as const;
+
+/**
+ * Subscriber-org life insurance consultation consent (RHP launch).
+ * Aligned to RHP Insurance LLC public Privacy Policy (2026-09-23) and
+ * Terms (2026-09-24) SMS program: transactional follow-up only; SMS optional.
+ * Still requires founder/counsel authorization before ALTUS_PUBLIC_CONSENT_APPROVED.
+ */
+export const LIFE_INSURANCE_CONSULTATION_CONSENT_VERSION =
+  "life-insurance-consultation-consent-v1.1";
+
+export const LIFE_INSURANCE_CONSENT_EDUCATION_TEXT =
+  "I understand this form requests a life insurance consultation and that any discussion is educational information only — not a guarantee of coverage, not a binding quote, and not legal or tax advice. A licensed agent must review eligibility.";
+
+/** Optional phone/email follow-up about this specific consultation request. */
+export const LIFE_INSURANCE_CONSENT_CONTACT_TEXT =
+  "I agree that the agency named on this page may contact me by phone or email about this Florida life insurance consultation request. This is optional and is not required to submit the request.";
+
+/**
+ * Optional transactional SMS — mirrors RHP published SMS program (not promotional ads).
+ */
+export const LIFE_INSURANCE_CONSENT_SMS_TEXT =
+  "I agree to receive transactional text messages from the agency named on this page about this consultation request (for example responses, scheduling, and appointment reminders). Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. SMS consent is optional and is not a condition of submitting this request.";
+
+export type LifeInsuranceConsentChoices = {
+  educationAcknowledged: boolean;
+  contactOptIn: boolean;
+  smsOptIn: boolean;
+  agencyName: string;
+};
+
+export type LifeInsuranceConsentEvidence = {
+  version: string;
+  captured_at: string;
+  source: "rhp_florida_life_insurance_consultation_web";
+  /**
+   * false when founder product approval is recorded via
+   * ALTUS_PUBLIC_CONSENT_APPROVED at capture time. Historical rows may still
+   * show true — do not rewrite prior consent evidence.
+   */
+  draft_for_legal_review: boolean;
+  choices: {
+    educationAcknowledged: boolean;
+    contactOptIn: boolean;
+    smsOptIn: boolean;
+  };
+  agency_name: string;
+  language: {
+    education: string;
+    contact: string;
+    sms: string;
+  };
+  campaign_id?: string | null;
+  organization_id?: string | null;
+};
+
+function isPublicConsentApprovedAtCapture(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const v = String(env.ALTUS_PUBLIC_CONSENT_APPROVED ?? "")
+    .trim()
+    .toLowerCase();
+  return v === "true" || v === "1" || v === "yes";
+}
+
+export function lifeInsuranceContactTextForAgency(agencyName: string): string {
+  const name = agencyName.trim() || "the agency named on this page";
+  return LIFE_INSURANCE_CONSENT_CONTACT_TEXT.replace(
+    "the agency named on this page",
+    name,
+  );
+}
+
+export function lifeInsuranceSmsTextForAgency(agencyName: string): string {
+  const name = agencyName.trim() || "the agency named on this page";
+  return LIFE_INSURANCE_CONSENT_SMS_TEXT.replace(
+    "the agency named on this page",
+    name,
+  );
+}
+
+export function buildLifeInsuranceConsentEvidence(input: {
+  choices: LifeInsuranceConsentChoices;
+  capturedAt?: string;
+  campaignId?: string | null;
+  organizationId?: string | null;
+  /** Override for tests; defaults to ALTUS_PUBLIC_CONSENT_APPROVED env. */
+  founderConsentApproved?: boolean;
+}): LifeInsuranceConsentEvidence {
+  const agencyName = input.choices.agencyName.trim() || "Agency";
+  const founderApproved =
+    input.founderConsentApproved ?? isPublicConsentApprovedAtCapture();
+  return {
+    version: LIFE_INSURANCE_CONSULTATION_CONSENT_VERSION,
+    captured_at: input.capturedAt ?? new Date().toISOString(),
+    source: "rhp_florida_life_insurance_consultation_web",
+    draft_for_legal_review: !founderApproved,
+    choices: {
+      educationAcknowledged: Boolean(input.choices.educationAcknowledged),
+      contactOptIn: Boolean(input.choices.contactOptIn),
+      smsOptIn: Boolean(input.choices.smsOptIn),
+    },
+    agency_name: agencyName,
+    language: {
+      education: LIFE_INSURANCE_CONSENT_EDUCATION_TEXT,
+      contact: lifeInsuranceContactTextForAgency(agencyName),
+      sms: lifeInsuranceSmsTextForAgency(agencyName),
+    },
+    campaign_id: input.campaignId ?? null,
+    organization_id: input.organizationId ?? null,
+  };
+}
+
+export function buildLifeInsuranceConsentTextPresented(
+  choices: LifeInsuranceConsentChoices,
+): string {
+  const parts = [
+    LIFE_INSURANCE_CONSENT_EDUCATION_TEXT,
+    lifeInsuranceContactTextForAgency(choices.agencyName),
+  ];
+  if (choices.smsOptIn) {
+    parts.push(lifeInsuranceSmsTextForAgency(choices.agencyName));
+  }
+  return parts.join(" ");
+}
+
+/**
+ * Subscriber-org retirement & annuity consultation consent (RHP).
+ * Fixed / fixed indexed annuity education only — not securities advice.
+ * Requires separate founder authorization (ALTUS_PUBLIC_RETIREMENT_CONSENT_APPROVED).
+ * Life Approval C does NOT authorize this consent path.
+ */
+export const RETIREMENT_ANNUITY_CONSULTATION_CONSENT_VERSION =
+  "retirement-annuity-consultation-consent-v1.0";
+
+export const RETIREMENT_ANNUITY_CONSENT_EDUCATION_TEXT =
+  "I understand this form requests a retirement and annuity consultation and that any discussion is educational information about insurance products only — not investment advice, not a securities recommendation, not tax or legal advice, and not a guarantee of income, returns, or product suitability. A licensed insurance professional must review my situation. Annuities may involve surrender charges, limited liquidity, fees, and insurer claims-paying ability risk.";
+
+/** Optional phone/email follow-up about this specific consultation request. */
+export const RETIREMENT_ANNUITY_CONSENT_CONTACT_TEXT =
+  "I agree that the agency named on this page may contact me by phone or email about this Florida retirement and annuity consultation request. This is optional and is not required to submit the request.";
+
+/**
+ * Optional transactional SMS — not promotional advertising.
+ */
+export const RETIREMENT_ANNUITY_CONSENT_SMS_TEXT =
+  "I agree to receive transactional text messages from the agency named on this page about this consultation request (for example responses, scheduling, and appointment reminders). Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. SMS consent is optional and is not a condition of submitting this request.";
+
+export type RetirementAnnuityConsentChoices = {
+  educationAcknowledged: boolean;
+  contactOptIn: boolean;
+  smsOptIn: boolean;
+  agencyName: string;
+};
+
+export type RetirementAnnuityConsentEvidence = {
+  version: string;
+  captured_at: string;
+  source: "rhp_florida_retirement_annuity_consultation_web";
+  /**
+   * false when founder product approval is recorded via
+   * ALTUS_PUBLIC_RETIREMENT_CONSENT_APPROVED at capture time.
+   */
+  draft_for_legal_review: boolean;
+  choices: {
+    educationAcknowledged: boolean;
+    contactOptIn: boolean;
+    smsOptIn: boolean;
+  };
+  agency_name: string;
+  language: {
+    education: string;
+    contact: string;
+    sms: string;
+  };
+  campaign_id?: string | null;
+  organization_id?: string | null;
+};
+
+function isRetirementConsentApprovedAtCapture(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const v = String(env.ALTUS_PUBLIC_RETIREMENT_CONSENT_APPROVED ?? "")
+    .trim()
+    .toLowerCase();
+  return v === "true" || v === "1" || v === "yes";
+}
+
+export function retirementAnnuityContactTextForAgency(agencyName: string): string {
+  const name = agencyName.trim() || "the agency named on this page";
+  return RETIREMENT_ANNUITY_CONSENT_CONTACT_TEXT.replace(
+    "the agency named on this page",
+    name,
+  );
+}
+
+export function retirementAnnuitySmsTextForAgency(agencyName: string): string {
+  const name = agencyName.trim() || "the agency named on this page";
+  return RETIREMENT_ANNUITY_CONSENT_SMS_TEXT.replace(
+    "the agency named on this page",
+    name,
+  );
+}
+
+export function buildRetirementAnnuityConsentEvidence(input: {
+  choices: RetirementAnnuityConsentChoices;
+  capturedAt?: string;
+  campaignId?: string | null;
+  organizationId?: string | null;
+  founderConsentApproved?: boolean;
+}): RetirementAnnuityConsentEvidence {
+  const agencyName = input.choices.agencyName.trim() || "Agency";
+  const founderApproved =
+    input.founderConsentApproved ?? isRetirementConsentApprovedAtCapture();
+  return {
+    version: RETIREMENT_ANNUITY_CONSULTATION_CONSENT_VERSION,
+    captured_at: input.capturedAt ?? new Date().toISOString(),
+    source: "rhp_florida_retirement_annuity_consultation_web",
+    draft_for_legal_review: !founderApproved,
+    choices: {
+      educationAcknowledged: Boolean(input.choices.educationAcknowledged),
+      contactOptIn: Boolean(input.choices.contactOptIn),
+      smsOptIn: Boolean(input.choices.smsOptIn),
+    },
+    agency_name: agencyName,
+    language: {
+      education: RETIREMENT_ANNUITY_CONSENT_EDUCATION_TEXT,
+      contact: retirementAnnuityContactTextForAgency(agencyName),
+      sms: retirementAnnuitySmsTextForAgency(agencyName),
+    },
+    campaign_id: input.campaignId ?? null,
+    organization_id: input.organizationId ?? null,
+  };
+}
+
+export function buildRetirementAnnuityConsentTextPresented(
+  choices: RetirementAnnuityConsentChoices,
+): string {
+  const parts = [
+    RETIREMENT_ANNUITY_CONSENT_EDUCATION_TEXT,
+    retirementAnnuityContactTextForAgency(choices.agencyName),
+  ];
+  if (choices.smsOptIn) {
+    parts.push(retirementAnnuitySmsTextForAgency(choices.agencyName));
+  }
+  return parts.join(" ");
+}
