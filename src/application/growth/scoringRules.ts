@@ -89,10 +89,144 @@ export const DEFAULT_SCORING_RULES: ScoringRuleDefinition[] = [
   },
 ];
 
+/** Florida life insurance consultation scoring — activates on life-insurance answer keys. */
+export const LIFE_INSURANCE_SCORING_RULES: ScoringRuleDefinition[] = [
+  {
+    key: "fit.life_coverage_goal",
+    category: "fit",
+    points: 15,
+    reason: "Life insurance coverage goal stated",
+    when: (a) => Boolean(a.coverage_goal),
+  },
+  {
+    key: "fit.florida_resident",
+    category: "fit",
+    points: 15,
+    reason: "Florida resident",
+    when: (a) => a.state === "FL",
+  },
+  {
+    key: "fit.coverage_band_stated",
+    category: "fit",
+    points: 10,
+    reason: "Coverage amount band selected",
+    when: (a) =>
+      Boolean(a.coverage_amount_band) &&
+      a.coverage_amount_band !== "I need a recommendation",
+  },
+  {
+    key: "fit.no_or_employer_only",
+    category: "fit",
+    points: 10,
+    reason: "Limited existing coverage",
+    when: (a) =>
+      ["None", "Employer-only coverage", "Not sure what I have"].includes(
+        a.existing_coverage ?? "",
+      ),
+  },
+  {
+    key: "engagement.assessment_completed",
+    category: "engagement",
+    points: 10,
+    reason: "Assessment completed",
+    when: (_a, f) => f.assessmentCompleted,
+  },
+  {
+    key: "engagement.contact_completed",
+    category: "engagement",
+    points: 10,
+    reason: "Contact information completed",
+    when: (_a, f) => f.contactSubmitted,
+  },
+  {
+    key: "intent.immediate",
+    category: "intent",
+    points: 15,
+    reason: "Immediate consultation timeline",
+    when: (a) => a.timeline === "Immediately",
+  },
+  {
+    key: "intent.within_30_days",
+    category: "intent",
+    points: 10,
+    reason: "Within 30 days timeline",
+    when: (a) => a.timeline === "Within 30 days",
+  },
+  {
+    key: "intent.appointment_requested",
+    category: "intent",
+    points: 15,
+    reason: "Consultation requested",
+    when: (_a, f) => f.appointmentRequested,
+  },
+];
+
+export const RETIREMENT_ANNUITY_SCORING_RULES: ScoringRuleDefinition[] = [
+  {
+    key: "fit.florida_resident",
+    category: "fit",
+    points: 20,
+    reason: "Florida resident",
+    when: (a) => a.state === "FL",
+  },
+  {
+    key: "fit.income_goal",
+    category: "fit",
+    points: 15,
+    reason: "Retirement income goal stated",
+    when: (a) =>
+      Boolean(a.retirement_income_goal) &&
+      a.retirement_income_goal !== "Not sure — I want education first",
+  },
+  {
+    key: "fit.near_retirement",
+    category: "fit",
+    points: 15,
+    reason: "Near or in retirement",
+    when: (a) =>
+      a.retirement_stage === "Within 5 years of retirement" ||
+      a.retirement_stage === "Recently retired" ||
+      a.retirement_stage === "Already taking retirement income",
+  },
+  {
+    key: "intent.immediate",
+    category: "intent",
+    points: 20,
+    reason: "Wants to speak immediately",
+    when: (a) => a.timeline === "Immediately",
+  },
+  {
+    key: "intent.within_30",
+    category: "intent",
+    points: 10,
+    reason: "Within 30 days timeline",
+    when: (a) => a.timeline === "Within 30 days",
+  },
+  {
+    key: "intent.appointment_requested",
+    category: "intent",
+    points: 15,
+    reason: "Consultation requested",
+    when: (_a, f) => f.appointmentRequested,
+  },
+];
+
+export function selectScoringRules(
+  answers: Record<string, string>,
+): ScoringRuleDefinition[] {
+  if (answers.coverage_goal || answers.existing_coverage) {
+    return LIFE_INSURANCE_SCORING_RULES;
+  }
+  if (answers.retirement_income_goal || answers.annuity_interest) {
+    return RETIREMENT_ANNUITY_SCORING_RULES;
+  }
+  return DEFAULT_SCORING_RULES;
+}
+
 export function applyScoringRules(
   answers: Record<string, string>,
   flags: ScoringFlags,
-  rules: ScoringRuleDefinition[] = DEFAULT_SCORING_RULES,
+  rules: ScoringRuleDefinition[] = selectScoringRules(answers),
 ) {
   const factors: LeadScoreFactor[] = [];
   let fit = 0;
@@ -118,6 +252,8 @@ export function applyScoringRules(
   );
   const temperature =
     bands.find((b) => total >= b.min_score)?.key ?? "COLD";
+  const lifeRules = rules === LIFE_INSURANCE_SCORING_RULES;
+  const annuityRules = rules === RETIREMENT_ANNUITY_SCORING_RULES;
 
   return {
     total,
@@ -126,7 +262,11 @@ export function applyScoringRules(
     engagement,
     temperature,
     factors,
-    scoringVersion: "vertical-slice-v1",
+    scoringVersion: lifeRules
+      ? "florida-life-insurance-v1"
+      : annuityRules
+        ? "florida-retirement-annuity-v1"
+        : "vertical-slice-v1",
     explanation: `Fit ${fit} + Intent ${intent} + Engagement ${engagement} = ${total} (${temperature})`,
   };
 }

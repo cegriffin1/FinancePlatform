@@ -100,9 +100,15 @@ export class SupabaseAssessmentSessionRepository {
       utm_campaign: input.attribution.utm_campaign ?? null,
       utm_content: input.attribution.utm_content ?? null,
       utm_term: input.attribution.utm_term ?? null,
+      channel: input.attribution.channel ?? null,
       altus_campaign_id:
         input.attribution.altus_campaign_id ?? input.campaign_id,
       altus_click_id: input.attribution.altus_click_id ?? null,
+      gclid: input.attribution.gclid ?? null,
+      gbraid: input.attribution.gbraid ?? null,
+      wbraid: input.attribution.wbraid ?? null,
+      fbclid: input.attribution.fbclid ?? null,
+      li_fat_id: input.attribution.li_fat_id ?? null,
       external_campaign_id: input.attribution.external_campaign_id ?? null,
       external_ad_set_id: input.attribution.external_ad_set_id ?? null,
       external_ad_id: input.attribution.external_ad_id ?? null,
@@ -110,6 +116,7 @@ export class SupabaseAssessmentSessionRepository {
       referrer: input.attribution.referrer ?? null,
       source_channel: input.attribution.source_channel ?? null,
       landing_page: input.attribution.landing_page ?? null,
+      ad_provider: input.attribution.ad_provider ?? null,
       first_touch_at: now,
     };
 

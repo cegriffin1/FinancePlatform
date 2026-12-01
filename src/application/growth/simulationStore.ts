@@ -276,8 +276,14 @@ export type AssessmentSession = {
     utm_campaign: string | null;
     utm_content: string | null;
     utm_term: string | null;
+    channel?: string | null;
     altus_campaign_id: string | null;
     altus_click_id: string | null;
+    gclid?: string | null;
+    gbraid?: string | null;
+    wbraid?: string | null;
+    fbclid?: string | null;
+    li_fat_id?: string | null;
     external_campaign_id: string | null;
     external_ad_set_id: string | null;
     external_ad_id: string | null;
@@ -285,6 +291,7 @@ export type AssessmentSession = {
     referrer: string | null;
     source_channel: string | null;
     landing_page: string | null;
+    ad_provider?: string | null;
     first_touch_at: string;
   };
   answers: Record<string, string>;
