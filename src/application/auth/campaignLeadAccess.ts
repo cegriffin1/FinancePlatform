@@ -19,7 +19,7 @@ export function isLeadVisibleToAgent(
     campaign_id?: string | null;
     email?: string | null;
     last_name?: string | null;
-    assessment_answers?: Record<string, string | null | undefined> | null;
+    assessment_answers?: Record<string, unknown> | null;
     compliance?: {
       test_inquiry?: boolean;
       exclude_from_conversion_reporting?: boolean;
@@ -43,7 +43,7 @@ export function isLeadVisibleToAgent(
 export function isSyntheticOrTestLead(lead: {
   email?: string | null;
   last_name?: string | null;
-  assessment_answers?: Record<string, string | null | undefined> | null;
+  assessment_answers?: Record<string, unknown> | null;
   compliance?: {
     test_inquiry?: boolean;
     exclude_from_conversion_reporting?: boolean;
