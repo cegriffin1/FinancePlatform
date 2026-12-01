@@ -8,7 +8,11 @@ import { RetirementCrmService } from "@/application/crm/RetirementCrmService";
 
 beforeEach(() => {
   resetSimStore();
-});
+  // Unit-test fixture only: simulate counsel-approved docs so pipeline
+  // ownership/distribution assertions can run under the compliance gate.
+  process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "approved";
+  process.env.ALTUS_PUBLIC_CONSENT_APPROVED = "true";
+})
 
 describe("vertical slice scoring rules", () => {
   it("scores fit/intent/engagement and temperature from configurable rules", () => {
