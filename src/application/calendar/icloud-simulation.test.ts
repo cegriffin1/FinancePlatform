@@ -65,9 +65,17 @@ describe("iCloud simulation + native independence", () => {
   it("native availability works without any iCloud connection", async () => {
     const orgId = "20000000-0000-4000-8000-000000000001";
     await ensureNativeCalendarConnection(orgId);
+    const unpublished = await getOrganizationAvailability({
+      organizationId: orgId,
+      durationMinutes: 30,
+    });
+    expect(unpublished.availability_published).toBe(false);
+    expect(unpublished.slots.length).toBe(0);
+
     const availability = await getOrganizationAvailability({
       organizationId: orgId,
       durationMinutes: 30,
+      includeUnpublishedPreview: true,
     });
     expect(availability.source).toBe("native_engine");
     expect(availability.icloud_sync).toBe(false);
@@ -86,6 +94,7 @@ describe("iCloud simulation + native independence", () => {
     const availability = await getOrganizationAvailability({
       organizationId: orgId,
       durationMinutes: 30,
+      includeUnpublishedPreview: true,
     });
     const slot = availability.slots[0];
     expect(slot).toBeTruthy();

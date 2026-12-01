@@ -41,11 +41,12 @@ function mapRow(row: Record<string, unknown>): OrganizationCalendarSettings {
     workingHours: parseWorkingHours(row.working_hours),
     defaultDurationMinutes:
       row.default_duration_minutes === 60 ? 60 : 30,
-    bufferMinutes: Number(row.buffer_minutes ?? 0),
-    minNoticeMinutes: Number(row.min_notice_minutes ?? 60),
-    maxAdvanceDays: Number(row.max_advance_days ?? 21),
+    bufferMinutes: Number(row.buffer_minutes ?? 15),
+    minNoticeMinutes: Number(row.min_notice_minutes ?? 1440),
+    maxAdvanceDays: Number(row.max_advance_days ?? 30),
     holidayDates: parseHolidayDates(row.holiday_dates),
     hardBookingEnabled: Boolean(row.hard_booking_enabled),
+    availabilityPublished: Boolean(row.availability_published),
   };
 }
 
@@ -82,6 +83,7 @@ export async function upsertOrganizationCalendarSettings(input: {
   maxAdvanceDays?: number;
   holidayDates?: string[];
   hardBookingEnabled?: boolean;
+  availabilityPublished?: boolean;
   updatedBy?: string | null;
 }): Promise<OrganizationCalendarSettings> {
   const current = await getOrganizationCalendarSettings(input.organizationId);
@@ -110,6 +112,10 @@ export async function upsertOrganizationCalendarSettings(input: {
       input.hardBookingEnabled != null
         ? Boolean(input.hardBookingEnabled)
         : current.hardBookingEnabled,
+    availabilityPublished:
+      input.availabilityPublished != null
+        ? Boolean(input.availabilityPublished)
+        : current.availabilityPublished,
   };
 
   if (!isSupabaseDataMode()) {
@@ -129,6 +135,7 @@ export async function upsertOrganizationCalendarSettings(input: {
       max_advance_days: next.maxAdvanceDays,
       holiday_dates: next.holidayDates,
       hard_booking_enabled: next.hardBookingEnabled,
+      availability_published: next.availabilityPublished,
       updated_at: new Date().toISOString(),
       updated_by: input.updatedBy ?? null,
     },

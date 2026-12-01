@@ -76,10 +76,14 @@ export async function GET(request: Request) {
         durationMinutes: availability.durationMinutes,
         slots: availability.slots.slice(0, 40),
         hard_booking_authorized: availability.hardBookingAuthorized,
-        preference_fallback_recommended: availability.preference_fallback_recommended,
-        note: availability.preference_fallback_recommended
-          ? "External calendar availability is stale. Preference/callback recommended."
-          : "Slots from ALTUS availability engine. Private calendar details are never exposed.",
+        preference_fallback_recommended:
+          availability.preference_fallback_recommended,
+        availability_published: availability.availability_published,
+        note: !availability.availability_published
+          ? "Organization availability is configured but not published as genuine public slots yet. Preference/callback recommended."
+          : availability.preference_fallback_recommended
+            ? "External calendar availability is stale. Preference/callback recommended."
+            : "Slots from ALTUS availability engine. Private calendar details are never exposed.",
         icloud_sync: availability.icloud_sync,
         source: availability.source,
       });

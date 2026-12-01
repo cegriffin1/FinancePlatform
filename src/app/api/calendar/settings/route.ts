@@ -51,6 +51,10 @@ export async function PUT(request: Request) {
       typeof body.hardBookingEnabled === "boolean"
         ? body.hardBookingEnabled
         : undefined,
+    availabilityPublished:
+      typeof body.availabilityPublished === "boolean"
+        ? body.availabilityPublished
+        : undefined,
     updatedBy: auth.ctx.userId,
   });
   return NextResponse.json({ ok: true, settings });

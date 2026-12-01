@@ -35,10 +35,13 @@ describe("native calendar booking (simulation)", () => {
 
     const settings = await upsertOrganizationCalendarSettings({
       organizationId: orgId,
-      bufferMinutes: 10,
+      bufferMinutes: 15,
       hardBookingEnabled: true,
     });
-    expect(settings.bufferMinutes).toBe(10);
+    expect(settings.bufferMinutes).toBe(15);
+    expect(settings.minNoticeMinutes).toBe(24 * 60);
+    expect(settings.maxAdvanceDays).toBe(30);
+    expect(settings.availabilityPublished).toBe(false);
     expect(canHardBookAppointments(settings.hardBookingEnabled)).toBe(true);
 
     await createAvailabilityBlock({
@@ -52,9 +55,11 @@ describe("native calendar booking (simulation)", () => {
     const availability = await getOrganizationAvailability({
       organizationId: orgId,
       durationMinutes: 30,
+      includeUnpublishedPreview: true,
     });
     expect(availability.source).toBe("native_engine");
-    expect(availability.hardBookingAuthorized).toBe(true);
+    // Hard booking still requires published + env; preview does not authorize public hard book.
+    expect(availability.hardBookingAuthorized).toBe(false);
   });
 
   it("hard-books with conflict prevention and cancel", async () => {
@@ -62,14 +67,17 @@ describe("native calendar booking (simulation)", () => {
     await upsertOrganizationCalendarSettings({
       organizationId: orgId,
       hardBookingEnabled: true,
+      availabilityPublished: true,
     });
     const settings = await getOrganizationCalendarSettings(orgId);
     expect(settings.hardBookingEnabled).toBe(true);
+    expect(settings.availabilityPublished).toBe(true);
 
     const availability = await getOrganizationAvailability({
       organizationId: orgId,
       durationMinutes: 30,
     });
+    expect(availability.hardBookingAuthorized).toBe(true);
     const slot = availability.slots[0];
     expect(slot).toBeTruthy();
 

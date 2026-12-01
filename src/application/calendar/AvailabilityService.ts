@@ -40,6 +40,11 @@ export async function getOrganizationAvailability(input: {
   organizationId: string;
   durationMinutes?: ConsultationDurationMinutes;
   consumerTimeZone?: string;
+  /**
+   * Founder/authenticated preview: return computed slots even when
+   * availability_published is false. Never enables public hard booking.
+   */
+  includeUnpublishedPreview?: boolean;
 }) {
   const settings = await getOrganizationCalendarSettings(input.organizationId);
   const durationMinutes =
@@ -89,11 +94,22 @@ export async function getOrganizationAvailability(input: {
     busyStale: cached.stale,
   });
 
+  const published = Boolean(settings.availabilityPublished);
+  const preview = Boolean(input.includeUnpublishedPreview);
+  const exposeSlots = published || preview;
+
   return {
     ...result,
-    hardBookingAuthorized: canHardBookAppointments(settings.hardBookingEnabled),
+    slots: exposeSlots ? result.slots : [],
+    hardBookingAuthorized:
+      published && canHardBookAppointments(settings.hardBookingEnabled),
     organizationId: input.organizationId,
-    icloud_sync: !cached.stale && cached.blocks.some((b) => b.source === "icloud_freebusy"),
-    preference_fallback_recommended: cached.stale,
+    icloud_sync:
+      published &&
+      !cached.stale &&
+      cached.blocks.some((b) => b.source === "icloud_freebusy"),
+    preference_fallback_recommended: !published || cached.stale,
+    availability_published: published,
+    internal_preview: preview && !published,
   };
 }

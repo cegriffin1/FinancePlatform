@@ -8,24 +8,25 @@ create table if not exists public.organization_calendar_settings (
   organization_id uuid primary key references public.organizations(id) on delete cascade,
   time_zone text not null default 'America/New_York',
   working_hours jsonb not null default '{
-    "monday":[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"17:00"}],
-    "tuesday":[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"17:00"}],
-    "wednesday":[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"17:00"}],
-    "thursday":[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"17:00"}],
-    "friday":[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"17:00"}],
+    "monday":[{"start":"09:00","end":"17:00"}],
+    "tuesday":[{"start":"09:00","end":"17:00"}],
+    "wednesday":[{"start":"09:00","end":"17:00"}],
+    "thursday":[{"start":"09:00","end":"17:00"}],
+    "friday":[{"start":"09:00","end":"17:00"}],
     "saturday":[],
     "sunday":[]
   }'::jsonb,
   default_duration_minutes integer not null default 30
     check (default_duration_minutes in (30, 60)),
-  buffer_minutes integer not null default 0
+  buffer_minutes integer not null default 15
     check (buffer_minutes >= 0 and buffer_minutes <= 120),
-  min_notice_minutes integer not null default 60
+  min_notice_minutes integer not null default 1440
     check (min_notice_minutes >= 0 and min_notice_minutes <= 10080),
-  max_advance_days integer not null default 21
+  max_advance_days integer not null default 30
     check (max_advance_days >= 1 and max_advance_days <= 90),
   holiday_dates jsonb not null default '[]'::jsonb,
   hard_booking_enabled boolean not null default false,
+  availability_published boolean not null default false,
   updated_at timestamptz not null default timezone('utc', now()),
   updated_by uuid
 );

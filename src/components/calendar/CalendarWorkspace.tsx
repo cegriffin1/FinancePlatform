@@ -24,6 +24,7 @@ type Settings = {
   maxAdvanceDays: number;
   holidayDates: string[];
   hardBookingEnabled: boolean;
+  availabilityPublished: boolean;
   workingHours: Record<string, Array<{ start: string; end: string }>>;
 };
 
@@ -597,11 +598,36 @@ export function CalendarWorkspace() {
                   />
                 </label>
                 <p className="text-xs text-[var(--altus-text-secondary)]">
+                  Defaults: Mon–Fri 9:00–17:00 ET · 30 min · 15 min buffer · 24h
+                  notice · 30-day window. Public publish is separate.
+                </p>
+                <p className="text-xs text-[var(--altus-text-secondary)]">
+                  Public availability published:{" "}
+                  <strong>
+                    {settings.availabilityPublished ? "yes" : "no"}
+                  </strong>
+                  . Unpublished hours are editable here but not shown as genuine
+                  public slots.
+                </p>
+                <button
+                  type="button"
+                  className="rounded-[8px] border border-[var(--altus-border)] px-3 py-1.5 text-xs font-semibold"
+                  onClick={() =>
+                    saveSettings({
+                      availabilityPublished: !settings.availabilityPublished,
+                    })
+                  }
+                >
+                  {settings.availabilityPublished
+                    ? "Unpublish public availability"
+                    : "Publish public availability (founder confirm)"}
+                </button>
+                <p className="text-xs text-[var(--altus-text-secondary)]">
                   Org hard-booking flag:{" "}
                   <strong>{settings.hardBookingEnabled ? "on" : "off"}</strong>.
                   Also requires{" "}
-                  <code>ALTUS_APPOINTMENT_HARD_BOOKING_ENABLED</code> — currently
-                  preference-only unless both are enabled.
+                  <code>ALTUS_APPOINTMENT_HARD_BOOKING_ENABLED</code> — keep off
+                  until separately authorized.
                 </p>
                 <button
                   type="button"

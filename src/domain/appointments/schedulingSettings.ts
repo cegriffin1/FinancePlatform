@@ -27,29 +27,20 @@ export type OrganizationCalendarSettings = {
   maxAdvanceDays: number;
   holidayDates: string[];
   hardBookingEnabled: boolean;
+  /**
+   * When false, defaults/config are editable for founder setup but must not be
+   * presented to the public as verified genuine availability.
+   */
+  availabilityPublished: boolean;
 };
 
+/** Founder-configurable defaults: Mon–Fri 09:00–17:00 America/New_York. */
 export const DEFAULT_WORKING_HOURS: WorkingHoursByDay = {
-  monday: [
-    { start: "09:00", end: "12:00" },
-    { start: "13:00", end: "17:00" },
-  ],
-  tuesday: [
-    { start: "09:00", end: "12:00" },
-    { start: "13:00", end: "17:00" },
-  ],
-  wednesday: [
-    { start: "09:00", end: "12:00" },
-    { start: "13:00", end: "17:00" },
-  ],
-  thursday: [
-    { start: "09:00", end: "12:00" },
-    { start: "13:00", end: "17:00" },
-  ],
-  friday: [
-    { start: "09:00", end: "12:00" },
-    { start: "13:00", end: "17:00" },
-  ],
+  monday: [{ start: "09:00", end: "17:00" }],
+  tuesday: [{ start: "09:00", end: "17:00" }],
+  wednesday: [{ start: "09:00", end: "17:00" }],
+  thursday: [{ start: "09:00", end: "17:00" }],
+  friday: [{ start: "09:00", end: "17:00" }],
   saturday: [],
   sunday: [],
 };
@@ -62,11 +53,12 @@ export function defaultOrganizationCalendarSettings(
     timeZone: "America/New_York",
     workingHours: DEFAULT_WORKING_HOURS,
     defaultDurationMinutes: 30,
-    bufferMinutes: 0,
-    minNoticeMinutes: 60,
-    maxAdvanceDays: 21,
+    bufferMinutes: 15,
+    minNoticeMinutes: 24 * 60,
+    maxAdvanceDays: 30,
     holidayDates: [],
     hardBookingEnabled: false,
+    availabilityPublished: false,
   };
 }
 

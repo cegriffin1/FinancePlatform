@@ -160,7 +160,9 @@ export function CalendarIntegrationsPanel() {
                   ? p.id === "native"
                     ? native?.status ?? "connected"
                     : p.id === "icloud"
-                      ? icloud?.status ?? "disconnected"
+                      ? icloud?.simulation
+                        ? "SIMULATION — NOT LIVE"
+                        : icloud?.status ?? "disconnected"
                       : "available"
                   : "Coming later"}
               </span>
