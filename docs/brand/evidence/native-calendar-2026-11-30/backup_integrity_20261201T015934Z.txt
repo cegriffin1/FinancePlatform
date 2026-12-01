@@ -1,0 +1,9 @@
+prod encrypted logical backup
+ts_utc=20261201T015934Z
+file=/Users/charlesgriffin/altus-db-recovery/encrypted/prod_20261201T015934Z_logical_bundle.tar.enc
+sha256_enc=835e5b9b53d4467ae6be25ee4ec9f21518545cf37dc2a01be92131b1eedcdc34
+sha256_plain_tar=341156a9d6e7a414bd2fd3809a30c27a4ae8647e1564ab8689de1d401c7d81a6
+sha256_decrypted_roundtrip=341156a9d6e7a414bd2fd3809a30c27a4ae8647e1564ab8689de1d401c7d81a6
+roundtrip_match=YES
+pg_restore_toc_entries=1175
+host=db.ljglwkijdwcawckltavz.supabase.co
