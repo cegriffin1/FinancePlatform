@@ -12,7 +12,7 @@ beforeEach(() => {
   // ownership/distribution assertions can run under the compliance gate.
   process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "approved";
   process.env.ALTUS_PUBLIC_CONSENT_APPROVED = "true";
-})
+});
 
 describe("vertical slice scoring rules", () => {
   it("scores fit/intent/engagement and temperature from configurable rules", () => {
