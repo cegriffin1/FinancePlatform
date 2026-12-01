@@ -12,11 +12,23 @@ import {
   type DiscoveredCalendar,
 } from "@/infrastructure/calendar/caldavClient";
 import {
+  buildSimulatedBusyBlocks,
+  simulateDeleteExternalEvent,
+  simulatePutExternalEvent,
+  simulateTestICloudConnection,
+  SIM_ICLOUD_CALENDARS,
+} from "@/infrastructure/calendar/icloudSimulation";
+import {
   getCredentialVault,
   hasAesCredentialEncryption,
 } from "@/infrastructure/security/credentialVault";
 import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { isSupabaseDataMode } from "@/lib/dataMode";
+import {
+  ICLOUD_SIM_CREDENTIAL_MARKER,
+  isICloudSimulationAllowed,
+  isICloudSimulationCredentialPayload,
+} from "@/lib/icloudSimulationGate";
 import { getSimStore } from "@/application/growth/simulationStore";
 import type { CalendarBusyBlock } from "@/domain/appointments/calendarBusyBlocks";
 
@@ -40,6 +52,8 @@ export type CalendarConnectionPublic = {
   healthOk: boolean | null;
   /** Never includes credentials */
   hasCredentials: boolean;
+  /** True when this connection uses simulated CalDAV (no real Apple account). */
+  simulation?: boolean;
 };
 
 type ConnectionRow = CalendarConnectionPublic & {
@@ -61,6 +75,16 @@ function simStore(): SimConnStore {
   return store.__calConn;
 }
 
+function connectionIsSimulation(row: ConnectionRow): boolean {
+  if (!row.credentialRef) return false;
+  try {
+    const parsed = JSON.parse(getCredentialVault().open(row.credentialRef));
+    return isICloudSimulationCredentialPayload(parsed);
+  } catch {
+    return false;
+  }
+}
+
 function toPublic(row: ConnectionRow): CalendarConnectionPublic {
   return {
     id: row.id,
@@ -79,7 +103,28 @@ function toPublic(row: ConnectionRow): CalendarConnectionPublic {
     lastHealthCheckAt: row.lastHealthCheckAt,
     healthOk: row.healthOk,
     hasCredentials: Boolean(row.credentialRef),
+    simulation: connectionIsSimulation(row),
   };
+}
+
+function sealSimICloudCreds(): string {
+  return getCredentialVault().seal(JSON.stringify(ICLOUD_SIM_CREDENTIAL_MARKER));
+}
+
+function openCredentialKind(
+  ref: string,
+):
+  | { kind: "simulation" }
+  | { kind: "live"; username: string; password: string } {
+  const raw = getCredentialVault().open(ref);
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  if (isICloudSimulationCredentialPayload(parsed)) {
+    return { kind: "simulation" };
+  }
+  const username = String(parsed.username ?? "");
+  const password = String(parsed.password ?? "");
+  if (!username || !password) throw new Error("ICLOUD_CRED_INVALID");
+  return { kind: "live", username, password };
 }
 
 function mapDb(row: Record<string, unknown>): ConnectionRow {
@@ -138,10 +183,11 @@ function sealICloudCreds(email: string, appPassword: string): string {
 }
 
 function openICloudCreds(ref: string): { username: string; password: string } {
-  const raw = getCredentialVault().open(ref);
-  const parsed = JSON.parse(raw) as { username?: string; password?: string };
-  if (!parsed.username || !parsed.password) throw new Error("ICLOUD_CRED_INVALID");
-  return { username: parsed.username, password: parsed.password };
+  const kind = openCredentialKind(ref);
+  if (kind.kind === "simulation") {
+    throw new Error("ICLOUD_SIMULATION_NO_LIVE_CREDS");
+  }
+  return { username: kind.username, password: kind.password };
 }
 
 export async function listCalendarConnections(
@@ -225,6 +271,100 @@ export async function ensureNativeCalendarConnection(
   return toPublic(mapDb(data as Record<string, unknown>));
 }
 
+/**
+ * Development/testing iCloud connection — no Apple credentials.
+ * Native ALTUS scheduling does not require this.
+ */
+export async function connectICloudSimulation(
+  organizationId: string,
+): Promise<CalendarConnectionPublic> {
+  if (!isICloudSimulationAllowed()) {
+    throw new Error("ICLOUD_SIMULATION_NOT_ALLOWED");
+  }
+  const test = simulateTestICloudConnection();
+  const sealed = sealSimICloudCreds();
+  const highwater = SIM_ICLOUD_CALENDARS.find((c) =>
+    /highwater\s*capital\s*consultations/i.test(c.displayName),
+  );
+
+  if (!isSupabaseDataMode()) {
+    const existing = simStore().connections.find(
+      (c) => c.organizationId === organizationId && c.provider === "icloud",
+    );
+    const row: ConnectionRow = {
+      id: existing?.id ?? randomUUID(),
+      organizationId,
+      provider: "icloud",
+      label: "Apple iCloud (simulation)",
+      status: "connected",
+      accountEmail: "simulation@icloud.invalid",
+      writeCalendarId: highwater?.id ?? null,
+      writeCalendarDisplayName: highwater?.displayName ?? null,
+      conflictCalendars: test.calendars.map((c) => ({
+        id: c.id,
+        displayName: c.displayName,
+      })),
+      discoveredCalendars: test.calendars.map((c) => ({
+        id: c.id,
+        displayName: c.displayName,
+      })),
+      lastSyncAt: null,
+      lastSyncStatus: null,
+      lastSyncError: null,
+      lastHealthCheckAt: new Date().toISOString(),
+      healthOk: true,
+      hasCredentials: true,
+      credentialRef: sealed,
+      caldavHomeUrl: test.calendarHomeUrl,
+      principalUrl: test.principalUrl,
+      writeCalendarUrl: highwater?.url ?? null,
+      conflictCalendarUrls: test.calendars.map((c) => ({
+        id: c.id,
+        url: c.url,
+        displayName: c.displayName,
+      })),
+      discoveredFull: test.calendars,
+    };
+    if (existing) Object.assign(existing, row);
+    else simStore().connections.push(row);
+    return toPublic(row);
+  }
+
+  const supabase = createSupabaseServiceClient();
+  const { data, error } = await supabase
+    .from("organization_calendar_connections")
+    .upsert(
+      {
+        organization_id: organizationId,
+        provider: "icloud",
+        label: "Apple iCloud (simulation)",
+        status: "connected",
+        account_email: "simulation@icloud.invalid",
+        credential_ref: sealed,
+        caldav_home_url: test.calendarHomeUrl,
+        principal_url: test.principalUrl,
+        write_calendar_id: highwater?.id ?? null,
+        write_calendar_url: highwater?.url ?? null,
+        write_calendar_display_name: highwater?.displayName ?? null,
+        conflict_calendars: test.calendars.map((c) => ({
+          id: c.id,
+          url: c.url,
+          displayName: c.displayName,
+        })),
+        discovered_calendars: test.calendars,
+        health_ok: true,
+        last_health_check_at: new Date().toISOString(),
+        last_sync_error: null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "organization_id,provider" },
+    )
+    .select("*")
+    .single();
+  if (error || !data) throw new Error("ICLOUD_SIM_CONNECT_FAILED");
+  return toPublic(mapDb(data as Record<string, unknown>));
+}
+
 export async function connectICloudCalendar(input: {
   organizationId: string;
   appleAccountEmail: string;
@@ -236,6 +376,11 @@ export async function connectICloudCalendar(input: {
   // Never accept what looks like a primary password length heuristic alone —
   // Apple app-specific passwords are typically xxxx-xxxx-xxxx-xxxx.
   if (password.length < 8) throw new Error("ICLOUD_APP_PASSWORD_INVALID");
+  // Reject obvious primary-password attempts that are not app-specific format.
+  if (!/^[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/i.test(password)) {
+    // Still allow other Apple formats ≥16 chars without hyphens, but never log.
+    if (password.length < 16) throw new Error("ICLOUD_APP_PASSWORD_INVALID");
+  }
 
   const test = await testICloudConnection({ username: email, password });
   const sealed = sealICloudCreds(email, password);
@@ -413,8 +558,14 @@ export async function testCalendarConnection(input: {
     throw new Error("PROVIDER_NOT_TESTABLE");
   }
   try {
-    const creds = openICloudCreds(conn.credentialRef);
-    const test = await testICloudConnection(creds);
+    const kind = openCredentialKind(conn.credentialRef);
+    const test =
+      kind.kind === "simulation"
+        ? simulateTestICloudConnection()
+        : await testICloudConnection({
+            username: kind.username,
+            password: kind.password,
+          });
     conn.discoveredFull = test.calendars;
     conn.discoveredCalendars = test.calendars.map((c) => ({
       id: c.id,
@@ -535,7 +686,7 @@ export async function synchronizeCalendarBusy(input: {
   }
 
   try {
-    const creds = openICloudCreds(conn.credentialRef);
+    const kind = openCredentialKind(conn.credentialRef);
     const calendars =
       conn.conflictCalendarUrls.length > 0
         ? conn.conflictCalendarUrls
@@ -544,21 +695,29 @@ export async function synchronizeCalendarBusy(input: {
             url: c.url,
             displayName: c.displayName,
           }));
-    const busy: CalendarBusyBlock[] = [];
-    for (const cal of calendars) {
-      const intervals = await fetchCalDavBusy({
-        creds,
-        calendarUrl: cal.url,
+    let busy: CalendarBusyBlock[] = [];
+    if (kind.kind === "simulation") {
+      busy = buildSimulatedBusyBlocks({
         fromIso,
         toIso,
+        calendarIds: calendars.map((c) => c.id),
       });
-      for (const iv of intervals) {
-        busy.push({
-          startsAtIso: iv.startsAtIso,
-          endsAtIso: iv.endsAtIso,
-          source: "icloud_freebusy",
-          calendarId: cal.id,
+    } else {
+      for (const cal of calendars) {
+        const intervals = await fetchCalDavBusy({
+          creds: { username: kind.username, password: kind.password },
+          calendarUrl: cal.url,
+          fromIso,
+          toIso,
         });
+        for (const iv of intervals) {
+          busy.push({
+            startsAtIso: iv.startsAtIso,
+            endsAtIso: iv.endsAtIso,
+            source: "icloud_freebusy",
+            calendarId: cal.id,
+          });
+        }
       }
     }
 
@@ -680,54 +839,45 @@ export async function createExternalConsultationEvent(input: {
   | { ok: true; provider: "icloud"; eventUrl: string }
   | { ok: false; reason: string }
 > {
-  if (!isSupabaseDataMode()) {
-    const conn = simStore().connections.find(
-      (c) =>
-        c.organizationId === input.organizationId &&
-        c.provider === "icloud" &&
-        c.status === "connected",
-    );
-    if (!conn?.credentialRef || !conn.writeCalendarUrl) {
-      return { ok: false, reason: "no_write_calendar" };
+  const resolveConn = async (): Promise<ConnectionRow | null> => {
+    if (!isSupabaseDataMode()) {
+      return (
+        simStore().connections.find(
+          (c) =>
+            c.organizationId === input.organizationId &&
+            c.provider === "icloud" &&
+            c.status === "connected",
+        ) ?? null
+      );
     }
-    try {
-      const creds = openICloudCreds(conn.credentialRef);
-      const put = await putCalDavEvent({
-        creds,
-        calendarUrl: conn.writeCalendarUrl,
-        event: {
-          uid: input.uid,
-          summary: input.summary,
-          startsAtIso: input.startsAtIso,
-          endsAtIso: input.endsAtIso,
-        },
-      });
-      return { ok: true, provider: "icloud", eventUrl: put.eventUrl };
-    } catch (e) {
-      return {
-        ok: false,
-        reason: e instanceof Error ? e.message : "put_failed",
-      };
-    }
-  }
+    const supabase = createSupabaseServiceClient();
+    const { data } = await supabase
+      .from("organization_calendar_connections")
+      .select("*")
+      .eq("organization_id", input.organizationId)
+      .eq("provider", "icloud")
+      .eq("status", "connected")
+      .maybeSingle();
+    return data ? mapDb(data as Record<string, unknown>) : null;
+  };
 
-  const supabase = createSupabaseServiceClient();
-  const { data } = await supabase
-    .from("organization_calendar_connections")
-    .select("*")
-    .eq("organization_id", input.organizationId)
-    .eq("provider", "icloud")
-    .eq("status", "connected")
-    .maybeSingle();
-  if (!data) return { ok: false, reason: "no_connection" };
-  const conn = mapDb(data as Record<string, unknown>);
-  if (!conn.credentialRef || !conn.writeCalendarUrl) {
+  const conn = await resolveConn();
+  if (!conn?.credentialRef || !conn.writeCalendarUrl) {
     return { ok: false, reason: "no_write_calendar" };
   }
   try {
-    const creds = openICloudCreds(conn.credentialRef);
+    const kind = openCredentialKind(conn.credentialRef);
+    if (kind.kind === "simulation") {
+      const put = simulatePutExternalEvent({
+        uid: input.uid,
+        calendarUrl: conn.writeCalendarUrl,
+        startsAtIso: input.startsAtIso,
+        endsAtIso: input.endsAtIso,
+      });
+      return { ok: true, provider: "icloud", eventUrl: put.eventUrl };
+    }
     const put = await putCalDavEvent({
-      creds,
+      creds: { username: kind.username, password: kind.password },
       calendarUrl: conn.writeCalendarUrl,
       event: {
         uid: input.uid,
@@ -749,35 +899,36 @@ export async function deleteExternalConsultationEvent(input: {
   organizationId: string;
   eventUrl: string;
 }): Promise<{ ok: boolean; reason?: string }> {
+  let credentialRef: string | null = null;
   if (!isSupabaseDataMode()) {
-    const conn = simStore().connections.find(
-      (c) =>
-        c.organizationId === input.organizationId &&
-        c.provider === "icloud" &&
-        c.credentialRef,
-    );
-    if (!conn?.credentialRef) return { ok: false, reason: "no_connection" };
-    try {
-      await deleteCalDavEvent({
-        creds: openICloudCreds(conn.credentialRef),
-        eventUrl: input.eventUrl,
-      });
-      return { ok: true };
-    } catch (e) {
-      return { ok: false, reason: e instanceof Error ? e.message : "delete_failed" };
-    }
+    credentialRef =
+      simStore().connections.find(
+        (c) =>
+          c.organizationId === input.organizationId &&
+          c.provider === "icloud" &&
+          c.credentialRef,
+      )?.credentialRef ?? null;
+  } else {
+    const supabase = createSupabaseServiceClient();
+    const { data } = await supabase
+      .from("organization_calendar_connections")
+      .select("credential_ref")
+      .eq("organization_id", input.organizationId)
+      .eq("provider", "icloud")
+      .maybeSingle();
+    credentialRef = data?.credential_ref
+      ? String(data.credential_ref)
+      : null;
   }
-  const supabase = createSupabaseServiceClient();
-  const { data } = await supabase
-    .from("organization_calendar_connections")
-    .select("*")
-    .eq("organization_id", input.organizationId)
-    .eq("provider", "icloud")
-    .maybeSingle();
-  if (!data?.credential_ref) return { ok: false, reason: "no_connection" };
+  if (!credentialRef) return { ok: false, reason: "no_connection" };
   try {
+    const kind = openCredentialKind(credentialRef);
+    if (kind.kind === "simulation") {
+      simulateDeleteExternalEvent(input.eventUrl);
+      return { ok: true };
+    }
     await deleteCalDavEvent({
-      creds: openICloudCreds(String(data.credential_ref)),
+      creds: { username: kind.username, password: kind.password },
       eventUrl: input.eventUrl,
     });
     return { ok: true };

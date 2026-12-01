@@ -19,6 +19,7 @@ type Connection = {
   lastHealthCheckAt: string | null;
   healthOk: boolean | null;
   hasCredentials: boolean;
+  simulation?: boolean;
 };
 
 type ProviderMeta = {
@@ -31,6 +32,7 @@ type ProviderMeta = {
 export function CalendarIntegrationsPanel() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [providers, setProviders] = useState<ProviderMeta[]>([]);
+  const [simAvailable, setSimAvailable] = useState(false);
   const [email, setEmail] = useState("");
   const [appPassword, setAppPassword] = useState("");
   const [writeId, setWriteId] = useState("");
@@ -51,6 +53,7 @@ export function CalendarIntegrationsPanel() {
       if (!res.ok) throw new Error(json.error ?? "Unable to load connections");
       setConnections(json.connections ?? []);
       setProviders(json.providers ?? []);
+      setSimAvailable(Boolean(json.icloud_simulation_available));
       const ic = (json.connections as Connection[] | undefined)?.find(
         (c) => c.provider === "icloud",
       );
@@ -82,11 +85,15 @@ export function CalendarIntegrationsPanel() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Action failed");
       setMessage(
-        action === "connect_icloud"
-          ? "iCloud connected. Select calendars below."
-          : action === "sync"
-            ? `Sync complete · ${json.busyCount ?? 0} busy blocks`
-            : "Saved",
+        action === "connect_icloud_simulation"
+          ? "Simulated iCloud connected (no real Apple credentials). Select calendars, test, and sync."
+          : action === "connect_icloud"
+            ? "iCloud connected. Select calendars below."
+            : action === "sync"
+              ? `Sync complete · ${json.busyCount ?? 0} busy blocks`
+              : action === "test"
+                ? "Connection healthy"
+                : "Saved",
       );
       setAppPassword("");
       await load();
@@ -111,10 +118,20 @@ export function CalendarIntegrationsPanel() {
           Calendar integrations
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-[var(--altus-text-secondary)]">
-          Connect calendars for conflict detection and consultation writes.
-          Credentials are sealed server-side and never shown in the browser after
-          submit. Google and Microsoft remain future integrations.
+          Native ALTUS scheduling works without iCloud. Connect Apple iCloud later
+          for conflict detection and consultation writes. Credentials are sealed
+          server-side and never returned to the browser after submit. Never enter
+          your primary Apple Account password — app-specific passwords only.
         </p>
+      </div>
+
+      <div className="rounded-[12px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+        <strong>Native-first:</strong> Configure working hours and blocks in{" "}
+        <Link href="/app/calendar" className="font-semibold underline">
+          /app/calendar
+        </Link>
+        . iCloud is optional and is <strong>not</strong> required for initial lead
+        collection or native appointment management.
       </div>
 
       {error ? (
@@ -155,8 +172,13 @@ export function CalendarIntegrationsPanel() {
             ) : null}
             {p.id === "native" ? (
               <p className="mt-3 text-sm text-[var(--altus-text-secondary)]">
-                Always available for ALTUS appointments and availability settings.
-                No external credentials required.
+                Always available. Manages ALTUS appointments and verified working
+                hours independently of any external provider.
+              </p>
+            ) : null}
+            {p.id === "icloud" && icloud?.simulation ? (
+              <p className="mt-3 text-xs font-semibold text-amber-800">
+                Currently using simulation — not a live Apple account.
               </p>
             ) : null}
           </div>
@@ -167,21 +189,54 @@ export function CalendarIntegrationsPanel() {
         <h2 className="text-lg font-bold text-[var(--altus-text)]">
           Apple iCloud Calendar
         </h2>
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-[var(--altus-text-secondary)]">
+
+        {simAvailable ? (
+          <div className="mt-3 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+            <p className="font-semibold">Development simulation available</p>
+            <p className="mt-1">
+              Connect a simulated iCloud (discovers sample calendars including
+              Highwater Capital Consultations, synthetic busy times, and fake
+              event writes). No Apple credentials are used or stored as real
+              secrets.
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void post("connect_icloud_simulation")}
+              className="mt-3 rounded-[10px] border border-amber-300 bg-white px-4 py-2 text-sm font-semibold"
+            >
+              Connect simulated iCloud
+            </button>
+          </div>
+        ) : null}
+
+        <h3 className="mt-5 text-sm font-bold text-[var(--altus-text)]">
+          Connect your real Apple Account later
+        </h3>
+        <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-[var(--altus-text-secondary)]">
           <li>
-            On appleid.apple.com → Sign-In and Security → App-Specific Passwords,
-            generate a password for “ALTUS Calendar”.
+            Open{" "}
+            <a
+              href="https://appleid.apple.com"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-[var(--altus-blue)] underline"
+            >
+              appleid.apple.com
+            </a>{" "}
+            → Sign-In and Security → App-Specific Passwords → generate one labeled
+            “ALTUS Calendar”.
           </li>
           <li>
-            Use your Apple Account email and the app-specific password below —
+            Enter your Apple Account email and that app-specific password below —
             never your primary Apple Account password.
           </li>
           <li>
-            After connect, select <strong>Highwater Capital Consultations</strong>{" "}
-            as the write calendar (auto-selected when discovered), and choose
-            calendars for conflict detection.
+            Click Connect iCloud. After discovery, select{" "}
+            <strong>Highwater Capital Consultations</strong> as the write calendar
+            and choose calendars for conflict detection.
           </li>
-          <li>Run Test connection, then Synchronize.</li>
+          <li>Click Test connection, then Synchronize. Confirm health is healthy.</li>
         </ol>
 
         <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -193,7 +248,11 @@ export function CalendarIntegrationsPanel() {
               className="mt-1 w-full rounded-[8px] border border-[var(--altus-border)] px-3 py-2"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder={icloud?.accountEmail ?? "name@icloud.com"}
+              placeholder={
+                icloud && !icloud.simulation
+                  ? icloud.accountEmail ?? "name@icloud.com"
+                  : "name@icloud.com"
+              }
             />
           </label>
           <label className="block text-sm">
@@ -221,16 +280,16 @@ export function CalendarIntegrationsPanel() {
             }
             className="rounded-[10px] bg-[var(--altus-blue)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {icloud?.hasCredentials ? "Reconnect iCloud" : "Connect iCloud"}
+            {icloud?.hasCredentials && !icloud.simulation
+              ? "Reconnect real iCloud"
+              : "Connect real iCloud"}
           </button>
           {icloud ? (
             <>
               <button
                 type="button"
                 disabled={busy}
-                onClick={() =>
-                  void post("test", { connectionId: icloud.id })
-                }
+                onClick={() => void post("test", { connectionId: icloud.id })}
                 className="rounded-[10px] border border-[var(--altus-border)] px-4 py-2 text-sm font-semibold"
               >
                 Test connection
@@ -261,6 +320,7 @@ export function CalendarIntegrationsPanel() {
           <div className="mt-6 space-y-3 border-t border-[var(--altus-border)] pt-4 text-sm">
             <p>
               Status: <strong>{icloud.status}</strong>
+              {icloud.simulation ? " · simulation" : " · live"}
               {icloud.healthOk == null
                 ? ""
                 : icloud.healthOk
@@ -268,11 +328,22 @@ export function CalendarIntegrationsPanel() {
                   : " · unhealthy"}
             </p>
             <p>
-              Last sync: {icloud.lastSyncAt ? new Date(icloud.lastSyncAt).toLocaleString() : "—"}{" "}
+              Last sync:{" "}
+              {icloud.lastSyncAt
+                ? new Date(icloud.lastSyncAt).toLocaleString()
+                : "—"}{" "}
               {icloud.lastSyncStatus ? `(${icloud.lastSyncStatus})` : ""}
             </p>
+            {icloud.lastHealthCheckAt ? (
+              <p>
+                Last health check:{" "}
+                {new Date(icloud.lastHealthCheckAt).toLocaleString()}
+              </p>
+            ) : null}
             {icloud.lastSyncError ? (
-              <p className="text-red-700">Last error code: {icloud.lastSyncError}</p>
+              <p className="text-red-700">
+                Last error code: {icloud.lastSyncError}
+              </p>
             ) : null}
 
             <label className="block">
@@ -332,10 +403,10 @@ export function CalendarIntegrationsPanel() {
       </div>
 
       <p className="text-xs text-[var(--altus-text-secondary)]">
-        Required env: <code>PROVIDER_CREDENTIAL_ENCRYPTION_KEY</code> (≥16 chars)
-        for sealing iCloud app-specific passwords. Hard booking also requires{" "}
-        <code>ALTUS_APPOINTMENT_HARD_BOOKING_ENABLED</code> and org setting —
-        both remain off by default.
+        Real iCloud sealing requires <code>PROVIDER_CREDENTIAL_ENCRYPTION_KEY</code>{" "}
+        (≥16 chars). Public hard booking remains gated by{" "}
+        <code>ALTUS_APPOINTMENT_HARD_BOOKING_ENABLED</code> (default off).
+        Simulation never stores a real Apple password.
       </p>
     </div>
   );

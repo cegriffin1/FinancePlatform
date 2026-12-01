@@ -62,6 +62,17 @@ export function CalendarWorkspace() {
     kind: "manual",
     label: "",
   });
+  const [apptForm, setApptForm] = useState({
+    leadId: "",
+    startsAt: "",
+    durationMinutes: 30 as 30 | 60,
+    confirm: true,
+  });
+  const [rescheduleForm, setRescheduleForm] = useState({
+    appointmentId: "",
+    leadId: "",
+    startsAt: "",
+  });
 
   const range = useMemo(() => {
     if (view === "day") {
@@ -154,6 +165,93 @@ export function CalendarWorkspace() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Block create failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createAppointment() {
+    if (!apptForm.leadId || !apptForm.startsAt) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/calendar/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          leadId: apptForm.leadId.trim(),
+          startsAtIso: new Date(apptForm.startsAt).toISOString(),
+          durationMinutes: apptForm.durationMinutes,
+          confirm: apptForm.confirm,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Create failed");
+      setApptForm({
+        leadId: "",
+        startsAt: "",
+        durationMinutes: 30,
+        confirm: true,
+      });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Create failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelAppointment(a: Appointment) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/calendar/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "cancel",
+          appointmentId: a.id,
+          leadId: a.leadId,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Cancel failed");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Cancel failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rescheduleAppointment() {
+    if (
+      !rescheduleForm.appointmentId ||
+      !rescheduleForm.leadId ||
+      !rescheduleForm.startsAt
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/calendar/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reschedule",
+          appointmentId: rescheduleForm.appointmentId,
+          leadId: rescheduleForm.leadId,
+          startsAtIso: new Date(rescheduleForm.startsAt).toISOString(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Reschedule failed");
+      setRescheduleForm({ appointmentId: "", leadId: "", startsAt: "" });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Reschedule failed");
     } finally {
       setBusy(false);
     }
@@ -295,12 +393,38 @@ export function CalendarWorkspace() {
                       {a.syncStatus ? ` · sync ${a.syncStatus}` : ""}
                     </p>
                   </div>
-                  <Link
-                    href={`/app/leads/${a.leadId}`}
-                    className="text-sm font-semibold text-[var(--altus-blue)]"
-                  >
-                    Open lead
-                  </Link>
+                  <div className="flex gap-2">
+                    <Link
+                      href={`/app/leads/${a.leadId}`}
+                      className="text-sm font-semibold text-[var(--altus-blue)]"
+                    >
+                      Open lead
+                    </Link>
+                    {a.status !== "cancelled" ? (
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-red-700"
+                        onClick={() => void cancelAppointment(a)}
+                      >
+                        Cancel
+                      </button>
+                    ) : null}
+                    {a.status !== "cancelled" ? (
+                      <button
+                        type="button"
+                        className="text-sm font-semibold text-[var(--altus-text)]"
+                        onClick={() =>
+                          setRescheduleForm({
+                            appointmentId: a.id,
+                            leadId: a.leadId,
+                            startsAt: "",
+                          })
+                        }
+                      >
+                        Reschedule
+                      </button>
+                    ) : null}
+                  </div>
                 </li>
               ))}
               {!appointments.length ? (
@@ -492,6 +616,110 @@ export function CalendarWorkspace() {
                     ? "Disable org hard booking"
                     : "Enable org hard booking (still needs env)"}
                 </button>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4 shadow-[var(--altus-shadow)]">
+            <h2 className="text-sm font-bold text-[var(--altus-text)]">
+              Create appointment (native)
+            </h2>
+            <p className="mt-1 text-xs text-[var(--altus-text-secondary)]">
+              Works without iCloud. Optional external write only if a calendar is
+              connected.
+            </p>
+            <div className="mt-2 space-y-2 text-sm">
+              <input
+                className="w-full rounded-[8px] border border-[var(--altus-border)] px-2 py-1"
+                placeholder="Lead ID"
+                value={apptForm.leadId}
+                onChange={(e) =>
+                  setApptForm({ ...apptForm, leadId: e.target.value })
+                }
+              />
+              <input
+                type="datetime-local"
+                className="w-full rounded-[8px] border border-[var(--altus-border)] px-2 py-1"
+                value={apptForm.startsAt}
+                onChange={(e) =>
+                  setApptForm({ ...apptForm, startsAt: e.target.value })
+                }
+              />
+              <select
+                className="w-full rounded-[8px] border border-[var(--altus-border)] px-2 py-1"
+                value={apptForm.durationMinutes}
+                onChange={(e) =>
+                  setApptForm({
+                    ...apptForm,
+                    durationMinutes: Number(e.target.value) === 60 ? 60 : 30,
+                  })
+                }
+              >
+                <option value={30}>30 min</option>
+                <option value={60}>60 min</option>
+              </select>
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={apptForm.confirm}
+                  onChange={(e) =>
+                    setApptForm({ ...apptForm, confirm: e.target.checked })
+                  }
+                />
+                Confirm (otherwise preference/request)
+              </label>
+              <button
+                type="button"
+                onClick={() => void createAppointment()}
+                className="rounded-[8px] bg-[var(--altus-blue)] px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Create
+              </button>
+            </div>
+          </div>
+
+          {rescheduleForm.appointmentId ? (
+            <div className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4 shadow-[var(--altus-shadow)]">
+              <h2 className="text-sm font-bold text-[var(--altus-text)]">
+                Reschedule
+              </h2>
+              <p className="mt-1 text-xs text-[var(--altus-text-secondary)]">
+                Appointment {rescheduleForm.appointmentId.slice(0, 8)}…
+              </p>
+              <div className="mt-2 space-y-2 text-sm">
+                <input
+                  type="datetime-local"
+                  className="w-full rounded-[8px] border border-[var(--altus-border)] px-2 py-1"
+                  value={rescheduleForm.startsAt}
+                  onChange={(e) =>
+                    setRescheduleForm({
+                      ...rescheduleForm,
+                      startsAt: e.target.value,
+                    })
+                  }
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void rescheduleAppointment()}
+                    className="rounded-[8px] bg-[var(--altus-blue)] px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Save new time
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRescheduleForm({
+                        appointmentId: "",
+                        leadId: "",
+                        startsAt: "",
+                      })
+                    }
+                    className="rounded-[8px] border border-[var(--altus-border)] px-3 py-1.5 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             </div>
           ) : null}

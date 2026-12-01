@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   connectICloudCalendar,
+  connectICloudSimulation,
   disconnectCalendarConnection,
   ensureNativeCalendarConnection,
   listCalendarConnections,
@@ -10,6 +11,7 @@ import {
 } from "@/application/calendar/CalendarConnectionService";
 import { requireOrgAuth } from "@/infrastructure/security/requireOrgAuth";
 import { dispatchFounderAlert } from "@/infrastructure/ops/founderAlerts";
+import { isICloudSimulationAllowed } from "@/lib/icloudSimulationGate";
 
 export async function GET() {
   const auth = await requireOrgAuth({
@@ -24,6 +26,9 @@ export async function GET() {
   return NextResponse.json({
     ok: true,
     connections,
+    native_independent: true,
+    icloud_required_for_scheduling: false,
+    icloud_simulation_available: isICloudSimulationAllowed(),
     providers: [
       { id: "native", label: "ALTUS Native Calendar", available: true },
       { id: "icloud", label: "Apple iCloud Calendar", available: true },
@@ -51,13 +56,22 @@ export async function POST(request: Request) {
   const action = String(body.action ?? "");
 
   try {
+    if (action === "connect_icloud_simulation") {
+      const connection = await connectICloudSimulation(auth.ctx.organizationId);
+      return NextResponse.json({
+        ok: true,
+        connection,
+        simulation: true,
+      });
+    }
+
     if (action === "connect_icloud") {
       const connection = await connectICloudCalendar({
         organizationId: auth.ctx.organizationId,
         appleAccountEmail: String(body.appleAccountEmail ?? ""),
         appSpecificPassword: String(body.appSpecificPassword ?? ""),
       });
-      return NextResponse.json({ ok: true, connection });
+      return NextResponse.json({ ok: true, connection, simulation: false });
     }
 
     if (action === "select_calendars") {
