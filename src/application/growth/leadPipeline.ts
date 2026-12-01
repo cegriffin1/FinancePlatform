@@ -1130,6 +1130,43 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     }
   }
 
+  // Non-PII founder notification for every accepted lead (webhook + durable sinks).
+  try {
+    const { dispatchFounderAlert } = await import(
+      "@/infrastructure/ops/founderAlerts"
+    );
+    void dispatchFounderAlert({
+      type: "new_lead_received",
+      severity:
+        lead.operational_temperature === "HOT" || lead.temperature_key === "HOT"
+          ? "warning"
+          : "info",
+      message: "New assessment lead received",
+      meta: {
+        leadId: lead.id,
+        campaignId: campaign.id,
+        campaignSlug: campaign.slug ?? null,
+        organizationId: lead.organization_id ?? campaign.organization_id ?? null,
+        assessmentTemplateKey: campaign.assessment_template_key ?? null,
+        assessmentTemplateVersion: lead.assessment_template_version ?? null,
+        score: lead.score,
+        opportunityScore:
+          lead.qualification?.opportunity?.opportunity_score ?? lead.score,
+        temperature: lead.temperature_key,
+        operationalTemperature: lead.operational_temperature,
+        distributionStatus: lead.distribution_status,
+        matchingShare: lead.compliance?.data_sharing_permitted === true,
+        source:
+          lead.attribution?.ad_provider ??
+          lead.attribution?.source ??
+          null,
+        appointmentRequested: Boolean(input.appointmentRequested),
+      },
+    });
+  } catch {
+    /* alert best-effort — never block lead acceptance */
+  }
+
   if (session) {
     try {
       await durable.markCompleted(session, lead.id);

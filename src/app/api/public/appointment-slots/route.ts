@@ -4,20 +4,41 @@ import {
   isConsultationDuration,
   listConsultationSlots,
 } from "@/domain/appointments/consultationBooking";
-import {
-  fetchAgentBusyBlocksStub,
-  filterSlotsAgainstBusyBlocks,
-} from "@/domain/appointments/calendarBusyBlocks";
-import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
+import { getOrganizationAvailability } from "@/application/calendar/AvailabilityService";
+import { findOrgBySlug, getSimStore } from "@/application/growth/simulationStore";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
+import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { isSupabaseDataMode } from "@/lib/dataMode";
 import { rateLimit } from "@/lib/rateLimit";
-import { getSimStore } from "@/application/growth/simulationStore";
 import { APPOINTMENT_REQUEST_STATUS } from "@/domain/appointments/preferredRequest";
 
+async function resolveOrganizationId(input: {
+  organizationId: string | null;
+  organizationSlug: string | null;
+}): Promise<string | null> {
+  if (input.organizationId) return input.organizationId;
+  if (!input.organizationSlug) return null;
+  if (!isSupabaseDataMode()) {
+    return findOrgBySlug(input.organizationSlug)?.id ?? null;
+  }
+  try {
+    const supabase = createSupabaseServiceClient();
+    const { data } = await supabase
+      .from("organizations")
+      .select("id")
+      .eq("slug", input.organizationSlug)
+      .maybeSingle();
+    return data?.id ? String(data.id) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Public consultation slot list (America/New_York by default).
- * Does not open launch — still gated when closed.
+ * Public consultation slot list.
+ * When organizationId is provided, uses native availability engine
+ * (working hours − ALTUS appointments − busy/manual blocks).
+ * Hard booking remains separately gated; this endpoint only lists times.
  */
 export async function GET(request: Request) {
   try {
@@ -34,58 +55,62 @@ export async function GET(request: Request) {
     const durationMinutes = isConsultationDuration(durationRaw) ? durationRaw : 30;
     const timeZone =
       url.searchParams.get("timeZone")?.trim() || CONSULTATION_DEFAULT_TIME_ZONE;
-    const organizationId = url.searchParams.get("organizationId")?.trim() || null;
+    const organizationIdParam =
+      url.searchParams.get("organizationId")?.trim() || null;
+    const organizationSlug =
+      url.searchParams.get("organizationSlug")?.trim() || null;
+    const organizationId = await resolveOrganizationId({
+      organizationId: organizationIdParam,
+      organizationSlug,
+    });
 
-    const taken: string[] = [];
-    if (isSupabaseDataMode() && organizationId) {
-      try {
-        const supabase = createSupabaseServiceClient();
-        const { data } = await supabase
-          .from("lead_appointments")
-          .select("scheduled_at,status")
-          .eq("organization_id", organizationId)
-          .in("status", [APPOINTMENT_REQUEST_STATUS, "confirmed"])
-          .limit(500);
-        for (const row of data ?? []) {
-          if (row.scheduled_at) taken.push(String(row.scheduled_at));
-        }
-      } catch {
-        /* best-effort */
-      }
-    } else {
-      for (const a of getSimStore().appointments) {
-        if (
-          a.status === APPOINTMENT_REQUEST_STATUS ||
-          a.status === "confirmed"
-        ) {
-          taken.push(a.scheduled_at);
-        }
-      }
+    if (organizationId) {
+      const availability = await getOrganizationAvailability({
+        organizationId,
+        durationMinutes,
+        consumerTimeZone: timeZone,
+      });
+      return NextResponse.json({
+        ok: true,
+        timeZone: availability.timeZone,
+        durationMinutes: availability.durationMinutes,
+        slots: availability.slots.slice(0, 40),
+        hard_booking_authorized: availability.hardBookingAuthorized,
+        preference_fallback_recommended: availability.preference_fallback_recommended,
+        note: availability.preference_fallback_recommended
+          ? "External calendar availability is stale. Preference/callback recommended."
+          : "Slots from ALTUS availability engine. Private calendar details are never exposed.",
+        icloud_sync: availability.icloud_sync,
+        source: availability.source,
+      });
     }
 
-    const baseSlots = listConsultationSlots({
+    // Legacy fallback without org context — generator only (no fabricated confirmation).
+    const taken: string[] = [];
+    for (const a of getSimStore().appointments) {
+      if (
+        a.status === APPOINTMENT_REQUEST_STATUS ||
+        a.status === "confirmed"
+      ) {
+        taken.push(a.scheduled_at);
+      }
+    }
+    const slots = listConsultationSlots({
       timeZone,
       durationMinutes,
       takenStartsAtIso: taken,
     });
-
-    // Future iCloud free/busy: stub returns [] until calendar sync is authorized.
-    const busy = organizationId
-      ? await fetchAgentBusyBlocksStub({
-          organizationId,
-          fromIso: new Date().toISOString(),
-          toIso: new Date(Date.now() + 21 * 86_400_000).toISOString(),
-        })
-      : [];
-    const slots = filterSlotsAgainstBusyBlocks(baseSlots, busy);
 
     return NextResponse.json({
       ok: true,
       timeZone,
       durationMinutes,
       slots: slots.slice(0, 40),
-      note: "Slots exclude taken appointments. ICS is Apple Calendar–compatible. iCloud free/busy sync is not live yet.",
+      hard_booking_authorized: false,
+      preference_fallback_recommended: false,
+      note: "Slots exclude taken appointments when org context is available. ICS is Apple Calendar–compatible.",
       icloud_sync: false,
+      source: "legacy_generator",
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid request";

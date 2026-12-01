@@ -28,6 +28,24 @@ export default function SettingsPage() {
             Legacy Meta / LinkedIn / Google Ads simulation controls.
           </p>
         </Link>
+        <Link
+          href="/app/settings/integrations/calendar"
+          className="rounded-[12px] border border-[var(--altus-border)] bg-white p-5 shadow-[var(--altus-shadow)] transition hover:-translate-y-0.5"
+        >
+          <h2 className="text-lg font-bold text-[var(--altus-text)]">Calendar integrations</h2>
+          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+            Native ALTUS calendar and Apple iCloud CalDAV for consultation availability.
+          </p>
+        </Link>
+        <Link
+          href="/app/calendar"
+          className="rounded-[12px] border border-[var(--altus-border)] bg-white p-5 shadow-[var(--altus-shadow)] transition hover:-translate-y-0.5"
+        >
+          <h2 className="text-lg font-bold text-[var(--altus-text)]">Calendar</h2>
+          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+            Appointments, availability settings, and manual blocks.
+          </p>
+        </Link>
       </div>
     </div>
   );

@@ -270,6 +270,26 @@ async function persistPreferredAppointmentRequestUnlocked(input: {
         created_at: new Date().toISOString(),
       });
 
+      try {
+        const { dispatchFounderAlert } = await import(
+          "@/infrastructure/ops/founderAlerts"
+        );
+        void dispatchFounderAlert({
+          type: "appointment_request",
+          severity: "info",
+          message: "New appointment preference requested",
+          meta: {
+            appointmentId: id,
+            organizationId: orgId,
+            leadId: input.lead.id,
+            scheduledAt: input.preference.preferredAtIso,
+            preferenceOnly: true,
+          },
+        });
+      } catch {
+        /* alert best-effort */
+      }
+
       return { ok: true, appointmentId: id, duplicate: false };
     } catch (e) {
       logAltusError("DATABASE_ERROR", "Preferred appointment persistence error", {

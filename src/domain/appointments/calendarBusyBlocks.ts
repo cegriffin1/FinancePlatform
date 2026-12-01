@@ -36,7 +36,16 @@ export type ConnectedAgentCalendar = {
 export type CalendarBusyBlock = {
   startsAtIso: string;
   endsAtIso: string;
-  source: "icloud_freebusy" | "confirmed_appointment" | "buffer" | "working_hours_gap" | "vacation";
+  source:
+    | "icloud_freebusy"
+    | "google_freebusy"
+    | "microsoft_freebusy"
+    | "confirmed_appointment"
+    | "buffer"
+    | "working_hours_gap"
+    | "vacation"
+    | "holiday"
+    | "manual_block";
   calendarId?: string;
 };
 
@@ -130,12 +139,13 @@ export function revalidateConsultationSlot(input: {
  * Placeholder for future iCloud free/busy fetch.
  * Must never return private event titles or details.
  */
-export async function fetchAgentBusyBlocksStub(_input: {
+/** @deprecated Prefer CalendarConnectionService.loadCachedBusyBlocks */
+export async function fetchAgentBusyBlocksStub(input: {
   organizationId: string;
   agentUserId?: string;
   fromIso: string;
   toIso: string;
 }): Promise<CalendarBusyBlock[]> {
-  // iCloud OAuth / CalDAV not implemented in this phase.
+  void input;
   return [];
 }

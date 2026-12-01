@@ -1768,7 +1768,7 @@ function ConsultationSchedulerStep(props: {
         return;
       }
       const res = await fetch(
-        `/api/public/appointment-slots?durationMinutes=${nextDuration}&timeZone=${encodeURIComponent(zone)}`,
+        `/api/public/appointment-slots?durationMinutes=${nextDuration}&timeZone=${encodeURIComponent(zone)}&organizationSlug=${encodeURIComponent(props.organizationSlug)}`,
       );
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Unable to load times");
@@ -1817,7 +1817,7 @@ function ConsultationSchedulerStep(props: {
     try {
       // Re-fetch slots to revalidate availability before confirm.
       const refresh = await fetch(
-        `/api/public/appointment-slots?durationMinutes=${duration}&timeZone=${encodeURIComponent(timeZone)}`,
+        `/api/public/appointment-slots?durationMinutes=${duration}&timeZone=${encodeURIComponent(timeZone)}&organizationSlug=${encodeURIComponent(props.organizationSlug)}`,
       );
       const refreshJson = await refresh.json();
       const fresh: Array<{ date: string; time: string }> = Array.isArray(
@@ -1857,7 +1857,7 @@ function ConsultationSchedulerStep(props: {
       props.onBooked({
         icsPath: typeof json.icsPath === "string" ? json.icsPath : null,
         label: slot.label,
-        confirmed: Boolean(json.confirmed ?? true),
+        confirmed: Boolean(json.confirmed),
         message:
           json.message ||
           "Consultation preference saved. Your agent will confirm final details.",

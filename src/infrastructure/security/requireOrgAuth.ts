@@ -51,7 +51,8 @@ export async function requireOrgAuth(options?: {
         session: null,
         userId: "sim-user",
         profileId: "sim-user",
-        organizationId: null,
+        organizationId:
+          ctx.organizationId ?? "20000000-0000-4000-8000-000000000001",
         memberId: null,
         roleKeys: ["admin"],
         permissions: [
@@ -64,6 +65,10 @@ export async function requireOrgAuth(options?: {
           "integrations.manage",
           "privacy.requests.view",
           "privacy.requests.manage",
+          "calendar.view",
+          "calendar.manage",
+          "calendar.integrations.manage",
+          "setter.appointments.manage",
         ] as PermissionKey[],
       },
     };

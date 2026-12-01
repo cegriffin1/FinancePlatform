@@ -21,7 +21,12 @@ export const APP_NAV = [
   { href: "/setter", label: "Setter", permission: "setter.leads.view" },
   { href: "/app/pipeline", label: "Pipeline", permission: "pipeline.view" },
   { href: "/app/tasks", label: "Tasks", permission: null },
-  { href: "/app/calendar", label: "Calendar", permission: null },
+  { href: "/app/calendar", label: "Calendar", permission: "calendar.view" },
+  {
+    href: "/app/settings/integrations/calendar",
+    label: "Calendar Integrations",
+    permission: "calendar.integrations.manage",
+  },
   { href: "/app/team", label: "Team", permission: "teams.view" },
   { href: "/app/reports", label: "Reports", permission: "reports.view_own" },
   { href: "/marketplace", label: "Marketplace", permission: "leads.view_team" },

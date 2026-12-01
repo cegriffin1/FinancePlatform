@@ -14,6 +14,7 @@ import {
 } from "@/application/crm/SpeedToLeadService";
 import { CallOutcomePanel } from "@/components/crm/CallOutcomePanel";
 import { CallLeadAction } from "@/components/crm/CallLeadAction";
+import { LeadAppointmentPanel } from "@/components/crm/LeadAppointmentPanel";
 import {
   classifyCallActivity,
   normalizePhoneForTel,
@@ -1249,16 +1250,7 @@ export default function LeadDetailPage({
         </Card>
       </div>
 
-      {(lead.appointments ?? []).length > 0 ? (
-        <Card title="Appointment">
-          {lead.appointments!.map((a) => (
-            <div key={a.id} className="text-sm">
-              {new Date(a.scheduled_at).toLocaleString()} · {a.agent_name} ·{" "}
-              {a.preferred_contact_method} · {a.status}
-            </div>
-          ))}
-        </Card>
-      ) : null}
+      <LeadAppointmentPanel leadId={lead.id} />
 
       {intel?.explanation ? (
         <Card title="Why this lead matters">
