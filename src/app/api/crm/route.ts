@@ -17,6 +17,10 @@ import { isSupabaseDataMode } from "@/lib/dataMode";
 import { logAltusError } from "@/lib/observability";
 import { mapDurableLead } from "@/application/growth/durableWorkspace";
 import type { SimLead } from "@/application/growth/simulationStore";
+import {
+  assertCampaignAccess,
+  isLeadVisibleToAgent,
+} from "@/application/auth/campaignLeadAccess";
 
 export async function GET() {
   const auth = await requireOrgAuth({ permission: "leads.view_own" });
@@ -24,21 +28,33 @@ export async function GET() {
 
   const orgId = auth.ctx.organizationId;
   const crm = new RetirementCrmService();
+  const campaignScope = {
+    organizationId: orgId,
+    allowedCampaignIds: auth.ctx.allowedCampaignIds,
+  };
 
   if (isSupabaseDataMode() && orgId) {
     try {
       const supabase = createSupabaseServiceClient();
-      const { data: rows, error } = await supabase
+      let query = supabase
         .from("leads")
         .select("*")
         .eq("organization_id", orgId)
         .order("created_at", { ascending: false })
         .limit(500);
+      if (auth.ctx.allowedCampaignIds !== null) {
+        if (auth.ctx.allowedCampaignIds.length === 0) {
+          query = query.eq("id", "00000000-0000-0000-0000-000000000000");
+        } else {
+          query = query.in("campaign_id", auth.ctx.allowedCampaignIds);
+        }
+      }
+      const { data: rows, error } = await query;
       if (error) throw error;
 
-      const leads = (rows ?? []).map((row) =>
-        mapDurableLead(row),
-      ) as unknown as SimLead[];
+      const leads = (rows ?? [])
+        .map((row) => mapDurableLead(row) as unknown as SimLead)
+        .filter((lead) => isLeadVisibleToAgent(lead, campaignScope));
       const [
         { count: callAttemptCount },
         { count: followUpOpenCount },
@@ -87,14 +103,15 @@ export async function GET() {
   }
 
   const store = getSimStore();
-  const leads = orgId
+  const leads = (orgId
     ? store.leads.filter(
         (l) =>
           l.organization_id === orgId ||
           l.assigned_organization_id === orgId ||
           !l.organization_id,
       )
-    : store.leads;
+    : store.leads
+  ).filter((l) => isLeadVisibleToAgent(l, campaignScope));
   const home = crm.buildAgentHome(leads, "Advisor");
   const followUps = crm.groupFollowUps(leads);
   return NextResponse.json({
@@ -158,6 +175,21 @@ export async function POST(request: Request) {
           { error: "Forbidden", code: "AUTHORIZATION_ERROR" },
           { status: 403 },
         );
+      }
+      if (
+        !isLeadVisibleToAgent(lead, {
+          organizationId: orgId,
+          allowedCampaignIds: auth.ctx.allowedCampaignIds,
+        }) ||
+        !assertCampaignAccess(
+          {
+            organizationId: orgId,
+            allowedCampaignIds: auth.ctx.allowedCampaignIds,
+          },
+          lead.campaign_id,
+        )
+      ) {
+        return NextResponse.json({ error: "Lead not found" }, { status: 404 });
       }
 
       const actor = auth.ctx.userId ?? auth.ctx.profileId ?? null;

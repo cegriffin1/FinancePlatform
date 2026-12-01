@@ -12,6 +12,7 @@ import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { isSupabaseDataMode } from "@/lib/dataMode";
 import { logAltusError } from "@/lib/observability";
 import { DurableCrmService } from "@/application/crm/DurableCrmService";
+import { isLeadVisibleToAgent } from "@/application/auth/campaignLeadAccess";
 
 type Params = Promise<{ id: string }>;
 
@@ -33,6 +34,14 @@ export async function GET(
         auth.ctx.organizationId,
       );
       if (!lead) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      if (
+        !isLeadVisibleToAgent(lead, {
+          organizationId: auth.ctx.organizationId,
+          allowedCampaignIds: auth.ctx.allowedCampaignIds,
+        })
+      ) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
 

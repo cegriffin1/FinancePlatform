@@ -72,7 +72,10 @@ export function PasswordUpdateForm({
 
       await fetch("/auth/password-setup/complete", { method: "POST" });
       await supabase.auth.signOut();
-      router.replace("/login?password_set=1");
+      // After invite password setup, send agents to Highwater lead dashboard.
+      router.replace(
+        `/login?password_set=1&next=${encodeURIComponent("/app/leads")}`,
+      );
       router.refresh();
     } catch {
       setError("Unable to save password. Please try again.");

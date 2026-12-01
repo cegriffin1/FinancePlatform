@@ -3,9 +3,12 @@ import { Card } from "@/components/ui/Card";
 
 const REASONS: Record<string, string> = {
   not_configured: "Authentication is not configured for this environment.",
-  exchange_failed: "This sign-in link is invalid or has expired.",
-  verify_failed: "This invitation or recovery link is invalid or has expired.",
-  missing_token: "No invitation or recovery token was found in the link.",
+  exchange_failed:
+    "This invitation or sign-in link is invalid, expired, or was already used.",
+  verify_failed:
+    "This invitation or recovery link is invalid, expired, or was already used.",
+  missing_token:
+    "No invitation or recovery token was found in the link. Open the newest email link in this browser, or request a new setup link.",
   unexpected: "Something went wrong while verifying your link.",
 };
 
@@ -30,12 +33,16 @@ export default async function AuthErrorPage({
         <p className="mt-3 text-sm text-[var(--ink-muted)]">{message}</p>
         <p className="mt-6 text-sm">
           <Link className="underline" href="/forgot-password">
-            Request a new password reset link
+            Request a new password setup link
           </Link>
           {" · "}
           <Link className="underline" href="/login">
             Return to sign in
           </Link>
+        </p>
+        <p className="mt-4 text-xs text-[var(--ink-muted)]">
+          If you already opened this invitation once, the original link cannot
+          be reused. Ask your ALTUS administrator for a fresh setup email.
         </p>
       </Card>
     </div>

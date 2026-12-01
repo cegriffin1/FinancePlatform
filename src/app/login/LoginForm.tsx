@@ -6,6 +6,17 @@ import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/infrastructure/supabase/client";
 import { Button } from "@/components/ui/Button";
 
+function safeNextPath(raw: string | null): string {
+  const next = (raw || "/app").trim();
+  if (!next.startsWith("/") || next.startsWith("//") || next.includes("://")) {
+    return "/app";
+  }
+  if (next.startsWith("/auth/callback") || next.startsWith("/login")) {
+    return "/app";
+  }
+  return next;
+}
+
 export function LoginForm({ configured }: { configured: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -35,7 +46,10 @@ export function LoginForm({ configured }: { configured: boolean }) {
         setLoading(false);
         return;
       }
-      router.replace("/app");
+      const params = new URLSearchParams(
+        typeof window !== "undefined" ? window.location.search : "",
+      );
+      router.replace(safeNextPath(params.get("next")));
       router.refresh();
     } catch {
       setError("Unable to sign in. Please try again.");

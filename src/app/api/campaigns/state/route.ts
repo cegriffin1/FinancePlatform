@@ -8,6 +8,7 @@ import {
   enrichCampaignsWithLeadCounts,
   mapDurableLead,
 } from "@/application/growth/durableWorkspace";
+import { isLeadVisibleToAgent } from "@/application/auth/campaignLeadAccess";
 
 export async function GET() {
   const auth = await requireOrgAuth({ permission: "leads.view_own" });
@@ -18,6 +19,30 @@ export async function GET() {
     try {
       const supabase = createSupabaseServiceClient();
       const orgId = auth.ctx.organizationId;
+      const allowed = auth.ctx.allowedCampaignIds;
+      let leadsQuery = supabase
+        .from("leads")
+        .select("*")
+        .eq("organization_id", orgId)
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (allowed !== null) {
+        leadsQuery =
+          allowed.length === 0
+            ? leadsQuery.eq("id", "00000000-0000-0000-0000-000000000000")
+            : leadsQuery.in("campaign_id", allowed);
+      }
+      let campaignsQuery = supabase
+        .from("campaigns")
+        .select("*")
+        .eq("organization_id", orgId)
+        .limit(200);
+      if (allowed !== null) {
+        campaignsQuery =
+          allowed.length === 0
+            ? campaignsQuery.eq("id", "00000000-0000-0000-0000-000000000000")
+            : campaignsQuery.in("id", allowed);
+      }
       const [
         { data: leadRows, error },
         { data: campaignRows },
@@ -26,17 +51,8 @@ export async function GET() {
         { count: followUpOpenCount },
         { count: noteCount },
       ] = await Promise.all([
-        supabase
-          .from("leads")
-          .select("*")
-          .eq("organization_id", orgId)
-          .order("created_at", { ascending: false })
-          .limit(500),
-        supabase
-          .from("campaigns")
-          .select("*")
-          .eq("organization_id", orgId)
-          .limit(200),
+        leadsQuery,
+        campaignsQuery,
         supabase
           .from("organizations")
           .select("id, slug, name")
@@ -60,7 +76,13 @@ export async function GET() {
       if (error) throw error;
 
       const orgSlug = org?.slug ? String(org.slug) : "org";
-      const leads = (leadRows ?? []).map((l) => mapDurableLead(l));
+      const scope = {
+        organizationId: orgId,
+        allowedCampaignIds: allowed,
+      };
+      const leads = (leadRows ?? [])
+        .map((l) => mapDurableLead(l))
+        .filter((l) => isLeadVisibleToAgent(l, scope));
       const campaigns = enrichCampaignsWithLeadCounts(
         (campaignRows ?? []).map((c) => ({
           ...c,

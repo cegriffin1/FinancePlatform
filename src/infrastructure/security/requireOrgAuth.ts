@@ -31,6 +31,7 @@ export async function requireOrgAuth(options?: {
       ctx: {
         ...ctx,
         organizationId: ctx.organizationId,
+        allowedCampaignIds: ctx.allowedCampaignIds ?? null,
         permissions: ctx.permissions.length
           ? ctx.permissions
           : (["leads.view_all", "campaigns.view", "reports.view_all", "setter.leads.view"] as PermissionKey[]),
@@ -55,6 +56,7 @@ export async function requireOrgAuth(options?: {
           ctx.organizationId ?? "20000000-0000-4000-8000-000000000001",
         memberId: null,
         roleKeys: ["admin"],
+        allowedCampaignIds: null,
         permissions: [
           "leads.view_all",
           "campaigns.view",

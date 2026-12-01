@@ -12,6 +12,13 @@ import { requireOrgAuth } from "@/infrastructure/security/requireOrgAuth";
 export async function GET(request: Request) {
   const auth = await requireOrgAuth({ permission: "leads.view_team" });
   if (!auth.ok) return auth.response;
+  // Campaign-restricted agents cannot access marketplace / external distribution.
+  if (auth.ctx.allowedCampaignIds !== null) {
+    return NextResponse.json(
+      { error: "Forbidden", code: "AUTHORIZATION_ERROR" },
+      { status: 403 },
+    );
+  }
 
   const store = getSimStore();
   const inventory = new LeadInventoryService();
@@ -79,6 +86,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireOrgAuth({ permission: "leads.view_team" });
   if (!auth.ok) return auth.response;
+  if (auth.ctx.allowedCampaignIds !== null) {
+    return NextResponse.json(
+      { error: "Forbidden", code: "AUTHORIZATION_ERROR" },
+      { status: 403 },
+    );
+  }
 
   const store = getSimStore();
   const body = await request.json();

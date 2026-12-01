@@ -49,6 +49,8 @@ export const SYSTEM_ROLES = [
   "employee",
   "contractor",
   "setter",
+  /** Campaign-scoped sales — no budget, invite, or org admin. */
+  "restricted_sales_agent",
 ] as const;
 
 export type SystemRoleKey = (typeof SYSTEM_ROLES)[number];
@@ -120,6 +122,19 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRoleKey, PermissionKey[]> = 
     "leads.view_own",
     "leads.update",
     "pipeline.view",
+  ],
+  /** Highwater retirement agents — campaign ACL enforced separately. */
+  restricted_sales_agent: [
+    "organization.view",
+    "campaigns.view",
+    "leads.view_own",
+    "leads.view_team",
+    "leads.update",
+    "calendar.view",
+    "pipeline.view",
+    "pipeline.manage",
+    "reports.view_team",
+    "setter.appointments.manage",
   ],
 };
 

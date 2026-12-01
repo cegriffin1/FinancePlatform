@@ -3,6 +3,7 @@ import {
   FORGOT_PASSWORD_GENERIC_MESSAGE,
   RESET_PASSWORD_PATH,
   SET_PASSWORD_PATH,
+  buildPasswordInviteRedirectTo,
   buildPasswordRecoveryRedirectTo,
   isPasswordSetupType,
   passwordMeetsPolicy,
@@ -62,6 +63,24 @@ describe("password-setup helpers", () => {
       `https://staging.example.com/auth/callback?next=${encodeURIComponent(RESET_PASSWORD_PATH)}`,
     );
     expect(redirect).not.toContain("evil");
+  });
+
+  it("builds invite redirect to set-password from trusted app URL only", () => {
+    const redirect = buildPasswordInviteRedirectTo(
+      "https://altus-staging.vercel.app/",
+    );
+    expect(redirect).toBe(
+      `https://altus-staging.vercel.app/auth/callback?next=${encodeURIComponent(SET_PASSWORD_PATH)}`,
+    );
+    expect(redirect).toContain(encodeURIComponent("/auth/set-password"));
+    expect(redirect).not.toContain("peach");
+  });
+
+  it("routes PKCE invite callbacks that only carry next=/auth/set-password", () => {
+    expect(resolveAuthCallbackNext(null, SET_PASSWORD_PATH)).toBe(
+      SET_PASSWORD_PATH,
+    );
+    expect(shouldForcePasswordSetup(null, SET_PASSWORD_PATH)).toBe(true);
   });
 
   it("protects unauthenticated reset-password access", () => {

@@ -76,6 +76,15 @@ export function buildPasswordRecoveryRedirectTo(appUrl: string): string {
   return `${base}/auth/callback?next=${encodeURIComponent(RESET_PASSWORD_PATH)}`;
 }
 
+/**
+ * Trusted invite / first-time password redirect.
+ * Built from NEXT_PUBLIC_APP_URL — never from request Host headers.
+ */
+export function buildPasswordInviteRedirectTo(appUrl: string): string {
+  const base = appUrl.replace(/\/$/, "");
+  return `${base}/auth/callback?next=${encodeURIComponent(SET_PASSWORD_PATH)}`;
+}
+
 export function passwordMeetsPolicy(password: string): {
   ok: boolean;
   message?: string;
