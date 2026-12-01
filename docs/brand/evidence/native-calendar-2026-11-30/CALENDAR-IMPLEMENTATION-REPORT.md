@@ -1,7 +1,9 @@
 # Native ALTUS Calendar + iCloud Integration — Implementation Report
 
 **Date:** 2026-11-30  
-**Prior production deploy (preserved):** `dpl_2fV3UAYjGpFwBXCAZLwsQmxWS4Mg`  
+**Git commit:** `05dc2e8` — `feat: add native ALTUS calendar management and gated iCloud CalDAV`  
+**Prior production deploy (still live until redeploy):** `dpl_2fV3UAYjGpFwBXCAZLwsQmxWS4Mg`  
+**Production deploy this session:** blocked here (SSH/GitHub auth + Vercel CLI fetch failed from agent environment) — push `05dc2e8` and `vercel --prod` from your machine  
 **Scope authorized:** Calendar management implementation, testing, gated production deploy  
 **Not authorized / not enabled:** Retirement intake, hard appointment booking, fabricated availability
 
@@ -83,12 +85,14 @@ Managed in `/app/calendar`:
 
 ## Awaiting founder
 
-1. Apply migration to production Supabase.  
-2. Confirm `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` present in production.  
-3. Connect iCloud with app-specific password.  
-4. Select Highwater Capital Consultations + conflict calendars; sync.  
-5. Optionally authorize hard booking later (separate).  
-6. Do **not** enable retirement intake in this change set.
+1. `git push` commit `05dc2e8` and run production deploy (`npx vercel --prod` or CI).  
+2. Apply migration `20261201010000_native_calendar_scheduling.sql` to production Supabase.  
+3. Confirm `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` present in production (≥16 chars).  
+4. Connect iCloud with app-specific password at `/app/settings/integrations/calendar`.  
+5. Select Highwater Capital Consultations + conflict calendars; Test; Synchronize.  
+6. Optionally authorize hard booking later (`ALTUS_APPOINTMENT_HARD_BOOKING_ENABLED` + org toggle) — separate.  
+7. Do **not** enable retirement intake in this change set.  
+8. Capture desktop/mobile screenshots after deploy + login (agent could not authenticate to `/app`).
 
 ---
 
