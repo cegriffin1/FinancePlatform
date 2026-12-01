@@ -12,19 +12,27 @@ export type CampaignScopedAuth = {
   allowedCampaignIds: string[] | null;
 };
 
+/** Permissive lead shape so SimLead / durable mapped leads type-check. */
+export type LeadVisibilityInput = {
+  organization_id?: string | null;
+  assigned_organization_id?: string | null;
+  campaign_id?: string | null;
+  email?: string | null;
+  last_name?: string | null;
+  assessment_answers?: Record<string, unknown> | null;
+  compliance?: unknown;
+};
+
+function complianceFlag(
+  compliance: unknown,
+  key: "test_inquiry" | "exclude_from_conversion_reporting",
+): boolean {
+  if (!compliance || typeof compliance !== "object") return false;
+  return (compliance as Record<string, unknown>)[key] === true;
+}
+
 export function isLeadVisibleToAgent(
-  lead: {
-    organization_id?: string | null;
-    assigned_organization_id?: string | null;
-    campaign_id?: string | null;
-    email?: string | null;
-    last_name?: string | null;
-    assessment_answers?: Record<string, unknown> | null;
-    compliance?: {
-      test_inquiry?: boolean;
-      exclude_from_conversion_reporting?: boolean;
-    } | null;
-  },
+  lead: LeadVisibilityInput,
   auth: CampaignScopedAuth,
 ): boolean {
   const orgId = auth.organizationId;
@@ -40,15 +48,7 @@ export function isLeadVisibleToAgent(
   return auth.allowedCampaignIds.includes(lead.campaign_id);
 }
 
-export function isSyntheticOrTestLead(lead: {
-  email?: string | null;
-  last_name?: string | null;
-  assessment_answers?: Record<string, unknown> | null;
-  compliance?: {
-    test_inquiry?: boolean;
-    exclude_from_conversion_reporting?: boolean;
-  } | null;
-}): boolean {
+export function isSyntheticOrTestLead(lead: LeadVisibilityInput): boolean {
   if (
     looksLikeTestInquiry({
       email: lead.email,
@@ -58,8 +58,8 @@ export function isSyntheticOrTestLead(lead: {
     return true;
   }
   if (
-    lead.compliance?.test_inquiry === true ||
-    lead.compliance?.exclude_from_conversion_reporting === true
+    complianceFlag(lead.compliance, "test_inquiry") ||
+    complianceFlag(lead.compliance, "exclude_from_conversion_reporting")
   ) {
     return true;
   }
