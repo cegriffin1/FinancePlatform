@@ -4,7 +4,12 @@ import { DurableProspectService } from "@/application/growth/DurableProspectServ
 import { getSimStore } from "@/application/growth/simulationStore";
 import { applyRetirementNextStep } from "@/application/retirement/nextStepService";
 import { RETIREMENT_NEXT_STEP_OPTIONS } from "@/domain/brand/highwater";
-import { rateLimit } from "@/lib/rateLimit";
+import { distributedRateLimit } from "@/lib/distributedRateLimit";
+import {
+  STRICT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+  jsonBodyErrorResponse,
+  readJsonBodyWithLimit,
+} from "@/lib/safeJsonBody";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
 
 const nextStepEnum = z.enum(
@@ -17,7 +22,7 @@ const nextStepEnum = z.enum(
 
 const bodySchema = z.object({
   sessionId: z.string().uuid(),
-  resumeToken: z.string().min(16),
+  resumeToken: z.string().min(16).max(256),
   leadId: z.string().uuid(),
   nextStep: nextStepEnum,
   tags: z.array(z.string().min(1).max(64)).max(24).optional().default([]),
@@ -31,11 +36,19 @@ export async function POST(request: Request) {
     if (gated) return gated;
 
     const ip = request.headers.get("x-forwarded-for") ?? "local";
-    if (!rateLimit(`public-retirement-next-step:${ip}`, 12, 60_000)) {
+    const rl = await distributedRateLimit(
+      `public-retirement-next-step:${ip}`,
+      12,
+      60_000,
+      { failClosed: true },
+    );
+    if (!rl.allowed) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    const parsed = bodySchema.parse(await request.json());
+    const parsed = bodySchema.parse(
+      await readJsonBodyWithLimit(request, STRICT_PUBLIC_JSON_BODY_LIMIT_BYTES),
+    );
     const durable = new DurableProspectService();
     const session = await durable.getAuthorized(
       parsed.sessionId,
@@ -113,6 +126,8 @@ export async function POST(request: Request) {
       message: "Next step recorded.",
     });
   } catch (error) {
+    const limited = jsonBodyErrorResponse(error);
+    if (limited) return limited as NextResponse;
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Invalid request.", details: error.flatten() },

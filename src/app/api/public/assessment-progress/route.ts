@@ -6,24 +6,39 @@ import { ProfileCompletenessService } from "@/application/retirement/ProfileComp
 import { LeadTemperatureService } from "@/application/retirement/LeadTemperatureService";
 import { PUBLIC_CONSENT_TEXT, PUBLIC_CONSENT_VERSION } from "@/domain/compliance/consent";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
-import { rateLimit } from "@/lib/rateLimit";
+import { distributedRateLimit } from "@/lib/distributedRateLimit";
+import {
+  DEFAULT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+  jsonBodyErrorResponse,
+  readJsonBodyWithLimit,
+} from "@/lib/safeJsonBody";
 
 const draftSchema = z.object({
-  organizationSlug: z.string().min(1),
-  campaignSlug: z.string().min(1),
-  answers: z.record(z.string()).default({}),
-  last_stage: z.string().optional(),
+  organizationSlug: z.string().min(1).max(64),
+  campaignSlug: z.string().min(1).max(96),
+  answers: z
+    .record(z.string().max(4000))
+    .refine((obj) => Object.keys(obj).length <= 80, {
+      message: "Too many answer fields",
+    })
+    .default({}),
+  last_stage: z.string().max(64).optional(),
   contact: z
     .object({
-      email: z.string().email().optional(),
-      phone: z.string().min(7).optional(),
-      firstName: z.string().optional(),
-      lastName: z.string().optional(),
-      state: z.string().optional(),
+      email: z.string().email().max(254).optional(),
+      phone: z.string().min(7).max(32).optional(),
+      firstName: z.string().max(80).optional(),
+      lastName: z.string().max(80).optional(),
+      state: z.string().max(2).optional(),
       consent: z.boolean().optional(),
     })
     .optional(),
-  attribution: z.record(z.string().nullable()).optional(),
+  attribution: z
+    .record(z.string().max(512).nullable())
+    .refine((obj) => Object.keys(obj).length <= 40, {
+      message: "Too many attribution fields",
+    })
+    .optional(),
 });
 
 /**
@@ -36,11 +51,19 @@ export async function POST(request: Request) {
     if (gated) return gated;
 
     const ip = request.headers.get("x-forwarded-for") ?? "local";
-    if (!rateLimit(`assessment-progress:${ip}`, 20, 60_000)) {
+    const rl = await distributedRateLimit(
+      `assessment-progress:${ip}`,
+      20,
+      60_000,
+      { failClosed: true },
+    );
+    if (!rl.allowed) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    const body = draftSchema.parse(await request.json());
+    const body = draftSchema.parse(
+      await readJsonBodyWithLimit(request, DEFAULT_PUBLIC_JSON_BODY_LIMIT_BYTES),
+    );
     const store = getSimStore();
     const campaign = store.campaigns.find(
       (c) =>
@@ -235,6 +258,8 @@ export async function POST(request: Request) {
       available_answers: Object.keys(lead.assessment_answers),
     });
   } catch (e) {
+    const limited = jsonBodyErrorResponse(e);
+    if (limited) return limited as NextResponse;
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Invalid draft" },
       { status: 400 },

@@ -8,15 +8,20 @@ import {
 import { getSimStore } from "@/application/growth/simulationStore";
 import { validateAppointmentPreference } from "@/domain/appointments/preferredRequest";
 import { isSupabaseDataMode } from "@/lib/dataMode";
-import { rateLimit } from "@/lib/rateLimit";
+import { distributedRateLimit } from "@/lib/distributedRateLimit";
+import {
+  STRICT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+  jsonBodyErrorResponse,
+  readJsonBodyWithLimit,
+} from "@/lib/safeJsonBody";
 import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
 
 const bodySchema = z.object({
-  organizationSlug: z.string().min(1),
-  campaignSlug: z.string().min(1),
+  organizationSlug: z.string().min(1).max(64),
+  campaignSlug: z.string().min(1).max(96),
   sessionId: z.string().uuid(),
-  resumeToken: z.string().min(16),
+  resumeToken: z.string().min(16).max(256),
   leadId: z.string().uuid(),
   preferredDate: z.string().min(8).max(10),
   preferredTime: z.string().min(4).max(5),
@@ -33,11 +38,16 @@ export async function POST(request: Request) {
     if (gated) return gated;
 
     const ip = request.headers.get("x-forwarded-for") ?? "local";
-    if (!rateLimit(`public-appt-req:${ip}`, 6, 60_000)) {
+    const rl = await distributedRateLimit(`public-appt-req:${ip}`, 6, 60_000, {
+      failClosed: true,
+    });
+    if (!rl.allowed) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    const parsed = bodySchema.parse(await request.json());
+    const parsed = bodySchema.parse(
+      await readJsonBodyWithLimit(request, STRICT_PUBLIC_JSON_BODY_LIMIT_BYTES),
+    );
     const durable = new DurableProspectService();
     const session = await durable.getAuthorized(
       parsed.sessionId,
@@ -198,6 +208,8 @@ export async function POST(request: Request) {
         "Preference received. Download the .ics invite for Apple Calendar — this is not an iCloud sync.",
     });
   } catch (error) {
+    const limited = jsonBodyErrorResponse(error);
+    if (limited) return limited as NextResponse;
     const message = error instanceof Error ? error.message : "Invalid request";
     return NextResponse.json({ error: message }, { status: 400 });
   }

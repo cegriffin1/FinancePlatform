@@ -8,20 +8,32 @@ import {
   isTurnstileRequiredForRequest,
   verifyTurnstileToken,
 } from "@/infrastructure/security/turnstile";
-import { rateLimit } from "@/lib/rateLimit";
+import { distributedRateLimit } from "@/lib/distributedRateLimit";
+import {
+  DEFAULT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+  jsonBodyErrorResponse,
+  readJsonBodyWithLimit,
+} from "@/lib/safeJsonBody";
+
+const attrStr = z.string().max(512).nullable().optional();
+const answersSchema = z
+  .record(z.string().max(4000))
+  .refine((obj) => Object.keys(obj).length <= 80, {
+    message: "Too many answer fields",
+  });
 
 const bodySchema = z.object({
-  organizationSlug: z.string().min(1),
-  campaignSlug: z.string().min(1),
-  answers: z.record(z.string()),
+  organizationSlug: z.string().min(1).max(64),
+  campaignSlug: z.string().min(1).max(96),
+  answers: answersSchema,
   contact: z.object({
-    firstName: z.string().min(1),
-    lastName: z.string().min(1),
-    businessName: z.string().optional().default(""),
-    email: z.string().email(),
-    phone: z.string().min(7),
+    firstName: z.string().min(1).max(80),
+    lastName: z.string().min(1).max(80),
+    businessName: z.string().max(160).optional().default(""),
+    email: z.string().email().max(254),
+    phone: z.string().min(7).max(32),
     state: z.string().min(2).max(2),
-    preferredContact: z.string().min(1),
+    preferredContact: z.string().min(1).max(32),
     /** Legacy single flag — Highwater path uses granular fields. */
     consent: z.boolean().optional(),
     /** Required educational acknowledgment. */
@@ -34,29 +46,29 @@ const bodySchema = z.object({
     consentMatchingShare: z.boolean().optional().default(false),
   }),
   appointmentRequested: z.boolean().default(false),
-  honeypot: z.string().optional().nullable(),
-  submissionStartedAt: z.string().optional().nullable(),
+  honeypot: z.string().max(256).optional().nullable(),
+  submissionStartedAt: z.string().max(64).optional().nullable(),
   sessionId: z.string().uuid().optional().nullable(),
-  resumeToken: z.string().min(16).optional().nullable(),
+  resumeToken: z.string().min(16).max(256).optional().nullable(),
   /** Cloudflare Turnstile token — verified server-side when required. */
   turnstileToken: z.string().max(2048).optional().nullable(),
   attribution: z
     .object({
-      utm_source: z.string().nullable().optional(),
-      utm_medium: z.string().nullable().optional(),
-      utm_campaign: z.string().nullable().optional(),
-      utm_content: z.string().nullable().optional(),
-      utm_term: z.string().nullable().optional(),
-      altus_campaign_id: z.string().nullable().optional(),
-      altus_click_id: z.string().nullable().optional(),
-      referrer: z.string().nullable().optional(),
-      source_channel: z.string().nullable().optional(),
-      landing_page: z.string().nullable().optional(),
-      ad_provider: z.string().nullable().optional(),
-      external_campaign_id: z.string().nullable().optional(),
-      external_ad_set_id: z.string().nullable().optional(),
-      external_ad_id: z.string().nullable().optional(),
-      external_creative_id: z.string().nullable().optional(),
+      utm_source: attrStr,
+      utm_medium: attrStr,
+      utm_campaign: attrStr,
+      utm_content: attrStr,
+      utm_term: attrStr,
+      altus_campaign_id: attrStr,
+      altus_click_id: attrStr,
+      referrer: attrStr,
+      source_channel: attrStr,
+      landing_page: attrStr,
+      ad_provider: attrStr,
+      external_campaign_id: attrStr,
+      external_ad_set_id: attrStr,
+      external_ad_id: attrStr,
+      external_creative_id: attrStr,
     })
     .default({}),
 });
@@ -65,11 +77,17 @@ export async function POST(request: Request) {
   try {
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    if (!rateLimit(`public-leads:${ip}`, 8, 60_000)) {
+    const rl = await distributedRateLimit(`public-leads:${ip}`, 8, 60_000, {
+      failClosed: true,
+    });
+    if (!rl.allowed) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    const json = await request.json();
+    const json = await readJsonBodyWithLimit(
+      request,
+      DEFAULT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+    );
     const parsed = bodySchema.parse(json);
 
     const campaignRef = {
@@ -144,6 +162,8 @@ export async function POST(request: Request) {
       poolSize: getSimStore().leads.length,
     });
   } catch (error) {
+    const limited = jsonBodyErrorResponse(error);
+    if (limited) return limited as NextResponse;
     const message = error instanceof Error ? error.message : "Invalid request";
     const safe = message.replace(
       /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,

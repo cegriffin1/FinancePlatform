@@ -18,6 +18,11 @@ import { publicLaunchCampaignBlock } from "@/infrastructure/security/publicLaunc
 import { distributedRateLimit } from "@/lib/distributedRateLimit";
 import { isPublicConsumerLaunchOpen } from "@/lib/launchGate";
 import { resolveSyntheticIntakeAuth } from "@/infrastructure/security/stagingSyntheticIntake";
+import {
+  STRICT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+  jsonBodyErrorResponse,
+  readJsonBodyWithLimit,
+} from "@/lib/safeJsonBody";
 
 function assessmentVersionForDefinition(definitionId: string): string {
   if (definitionId === FLORIDA_LIFE_INSURANCE_CONSULTATION_V1.key) {
@@ -43,48 +48,50 @@ function assessmentVersionForDefinition(definitionId: string): string {
   return "v1";
 }
 
+const attrStr = z.string().max(512).nullable().optional();
+
 const attributionSchema = z.object({
-  provider: z.string().nullable().optional(),
-  utm_source: z.string().nullable().optional(),
-  utm_medium: z.string().nullable().optional(),
-  utm_campaign: z.string().nullable().optional(),
-  utm_content: z.string().nullable().optional(),
-  utm_term: z.string().nullable().optional(),
-  channel: z.string().nullable().optional(),
-  altus_campaign_id: z.string().nullable().optional(),
-  altus_click_id: z.string().nullable().optional(),
-  gclid: z.string().nullable().optional(),
-  gbraid: z.string().nullable().optional(),
-  wbraid: z.string().nullable().optional(),
-  fbclid: z.string().nullable().optional(),
-  li_fat_id: z.string().nullable().optional(),
-  external_campaign_id: z.string().nullable().optional(),
-  external_ad_set_id: z.string().nullable().optional(),
-  external_ad_id: z.string().nullable().optional(),
-  external_creative_id: z.string().nullable().optional(),
-  referrer: z.string().nullable().optional(),
-  source_channel: z.string().nullable().optional(),
-  landing_page: z.string().nullable().optional(),
-  ad_provider: z.string().nullable().optional(),
+  provider: attrStr,
+  utm_source: attrStr,
+  utm_medium: attrStr,
+  utm_campaign: attrStr,
+  utm_content: attrStr,
+  utm_term: attrStr,
+  channel: attrStr,
+  altus_campaign_id: attrStr,
+  altus_click_id: attrStr,
+  gclid: attrStr,
+  gbraid: attrStr,
+  wbraid: attrStr,
+  fbclid: attrStr,
+  li_fat_id: attrStr,
+  external_campaign_id: attrStr,
+  external_ad_set_id: attrStr,
+  external_ad_id: attrStr,
+  external_creative_id: attrStr,
+  referrer: attrStr,
+  source_channel: attrStr,
+  landing_page: attrStr,
+  ad_provider: attrStr,
 });
 
 const createSchema = z.object({
-  organizationSlug: z.string().min(1),
-  campaignSlug: z.string().min(1),
+  organizationSlug: z.string().min(1).max(64),
+  campaignSlug: z.string().min(1).max(96),
   attribution: attributionSchema.default({}),
 });
 
 const patchSchema = z.object({
   sessionId: z.string().uuid(),
-  resumeToken: z.string().min(16),
+  resumeToken: z.string().min(16).max(256),
   action: z.enum(["start", "answer", "contact_started", "abandon"]),
-  questionId: z.string().optional(),
-  value: z.string().optional(),
-  stage: z.string().nullable().optional(),
+  questionId: z.string().max(128).optional(),
+  value: z.string().max(4000).optional(),
+  stage: z.string().max(64).nullable().optional(),
 });
 
 const resumeSchema = z.object({
-  resumeToken: z.string().min(16),
+  resumeToken: z.string().min(16).max(256),
 });
 
 /** Create AssessmentSession — attribution captured immediately. */
@@ -99,7 +106,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    const body = createSchema.parse(await request.json());
+    const raw = await readJsonBodyWithLimit(
+      request,
+      STRICT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+    );
+    const body = createSchema.parse(raw);
 
     const campaignBlock = publicLaunchCampaignBlock({
       organizationSlug: body.organizationSlug,
@@ -177,6 +188,8 @@ export async function POST(request: Request) {
       first_touch_at: session.attribution.first_touch_at,
     });
   } catch (error) {
+    const limited = jsonBodyErrorResponse(error);
+    if (limited) return limited as NextResponse;
     if (error instanceof DataModeError) {
       logAltusError("ASSESSMENT_SESSION_ERROR", error.message);
       const pub = publicError(
@@ -211,7 +224,11 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
-    const body = patchSchema.parse(await request.json());
+    const raw = await readJsonBodyWithLimit(
+      request,
+      STRICT_PUBLIC_JSON_BODY_LIMIT_BYTES,
+    );
+    const body = patchSchema.parse(raw);
     const durable = new DurableProspectService();
     const session = await durable.getAuthorized(body.sessionId, body.resumeToken);
     if (!session) {
@@ -257,6 +274,8 @@ export async function PATCH(request: Request) {
       // Never return scores/temperature/lead internals on public session API
     });
   } catch (error) {
+    const limited = jsonBodyErrorResponse(error);
+    if (limited) return limited as NextResponse;
     if (error instanceof DataModeError) {
       logAltusError("ASSESSMENT_RESPONSE_ERROR", error.message);
       const pub = publicError(
