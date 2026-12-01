@@ -101,9 +101,17 @@ open https://app.highwaterctl.com/app/settings/integrations/calendar
 5. Optional (non-prod): Integrations → **Connect simulated iCloud** (badge must say SIMULATION — NOT LIVE)  
 6. Q25 on public site remains educational demo until intake + publish authorized  
 
+## Local verification this session
+
+- Unit/integration: **49 passed** (42 readiness + calendar suites)
+- TypeScript: clean
+- `npm run build`: **succeeded** on re-run (includes `/app/calendar` and integrations routes)
+- Playwright: not run against production (no deploy)
+- Screenshots: not captured (prod routes not live with this code; auth required)
+
 ## Production deployment ID
 
-**Not assigned this session** — deployment did not complete from the agent.
+**Not assigned this session** — push/deploy did not complete from the agent.
 
 ## Rollback
 
