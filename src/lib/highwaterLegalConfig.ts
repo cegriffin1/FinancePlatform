@@ -1,27 +1,45 @@
 /**
  * Publication and contact configuration for Highwater legal surfaces.
  * Contact channels appear only when explicitly configured — never invented.
+ *
+ * HIGHWATER_LEGAL_DOCUMENTS_STATUS:
+ * - draft (default)
+ * - published — founder-authorized accurate disclosures
+ * - approved — reserved for genuine counsel approval only
  */
 
-export type HighwaterLegalDocumentsStatus = "draft" | "approved";
+export type HighwaterLegalDocumentsStatus =
+  | "draft"
+  | "published"
+  | "approved";
 
 export function getHighwaterLegalDocumentsStatus(
   raw = process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS,
 ): HighwaterLegalDocumentsStatus {
-  return String(raw ?? "")
+  const v = String(raw ?? "")
     .trim()
-    .toLowerCase() === "approved"
-    ? "approved"
-    : "draft";
+    .toLowerCase();
+  if (v === "approved") return "approved";
+  if (v === "published" || v === "founder_published" || v === "live") {
+    return "published";
+  }
+  return "draft";
 }
 
+/** Counsel-approved only — do not fabricate. */
 export function isHighwaterLegalDocumentsApproved(): boolean {
   return getHighwaterLegalDocumentsStatus() === "approved";
 }
 
+/** Founder-published or counsel-approved — customer-facing policies available. */
+export function areHighwaterLegalDocumentsPublished(): boolean {
+  const status = getHighwaterLegalDocumentsStatus();
+  return status === "published" || status === "approved";
+}
+
 /**
- * Full draft legal body is for review environments only when not approved.
- * Production + public launch must not present unapproved draft as policy.
+ * Full legal body is shown when published/approved, or in non-production,
+ * or when explicit draft preview is enabled.
  */
 export function canExposeFullDraftLegalBody(input?: {
   nodeEnv?: string | null;
@@ -30,7 +48,7 @@ export function canExposeFullDraftLegalBody(input?: {
 }): boolean {
   const status =
     input?.legalStatus ?? getHighwaterLegalDocumentsStatus();
-  if (status === "approved") return true;
+  if (status === "approved" || status === "published") return true;
   const nodeEnv = (input?.nodeEnv ?? process.env.NODE_ENV ?? "").toLowerCase();
   if (nodeEnv !== "production") return true;
   const preview = (

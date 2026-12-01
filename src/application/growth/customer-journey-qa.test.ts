@@ -25,7 +25,9 @@ beforeEach(() => {
   // open-launch retirement path can exercise CRM/appointment behavior.
   // Does NOT authorize production — never set this in real deploy env without counsel.
   process.env.HIGHWATER_PUBLIC_LAUNCH = "open";
-  process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "approved";
+  process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "published";
+  process.env.HIGHWATER_EDUCATIONAL_LEAD_INTAKE_AUTHORIZED = "true";
+  process.env.HIGHWATER_PUBLIC_CONSENT_AUTHORIZED = "true";
   process.env.ALTUS_PUBLIC_CONSENT_APPROVED = "true";
 });
 
@@ -93,7 +95,7 @@ describe("Highwater customer journey QA", () => {
     expect(evidence?.choices.educationAcknowledged).toBe(true);
     expect(evidence?.choices.marketingOptIn).toBe(true);
     expect(evidence?.choices.matchingShareOptIn).toBe(false);
-    expect(evidence?.draft_for_legal_review).toBe(true);
+    expect(evidence?.draft_for_legal_review).toBe(false);
     expect(lead.compliance?.marketing_consent).toBe(true);
     expect(lead.distribution_status).toBe("held");
 

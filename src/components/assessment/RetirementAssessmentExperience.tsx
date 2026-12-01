@@ -14,9 +14,11 @@ import {
 import { HwIcon } from "@/components/highwater/ui/HwIcon";
 import {
   HIGHWATER_CONSENT_EDUCATION_TEXT,
-  HIGHWATER_CONSENT_MARKETING_TEXT,
+  HIGHWATER_CONSENT_EMAIL_TEXT,
   HIGHWATER_CONSENT_MATCHING_SHARE_TEXT,
+  HIGHWATER_CONSENT_PHONE_TEXT,
   HIGHWATER_CONSENT_PRIVACY_NOTE,
+  HIGHWATER_CONSENT_SMS_TEXT,
   HIGHWATER_PUBLIC_CONSENT_VERSION,
 } from "@/domain/compliance/consent";
 import { readAcquisitionAttribution } from "@/lib/acquisition/attribution";
@@ -570,6 +572,9 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
     preferredContact: string;
     consentEducation: boolean;
     consentMarketing: boolean;
+    consentPhone?: boolean;
+    consentEmail?: boolean;
+    consentSms?: boolean;
     consentMatchingShare: boolean;
     turnstileToken: string | null;
   }) {
@@ -608,7 +613,14 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
             businessName: `${contact.firstName} ${contact.lastName}`.trim(),
             consent: true,
             consentEducation: contact.consentEducation,
-            consentMarketing: contact.consentMarketing,
+            consentMarketing:
+              contact.consentMarketing ||
+              Boolean(contact.consentPhone) ||
+              Boolean(contact.consentEmail) ||
+              Boolean(contact.consentSms),
+            consentPhone: Boolean(contact.consentPhone),
+            consentEmail: Boolean(contact.consentEmail),
+            consentSms: Boolean(contact.consentSms),
             consentMatchingShare: contact.consentMatchingShare,
           },
           appointmentRequested: false,
@@ -1369,6 +1381,9 @@ function ContactForm({
     preferredContact: string;
     consentEducation: boolean;
     consentMarketing: boolean;
+    consentPhone: boolean;
+    consentEmail: boolean;
+    consentSms: boolean;
     consentMatchingShare: boolean;
     turnstileToken: string | null;
   }) => Promise<void>;
@@ -1382,6 +1397,9 @@ function ContactForm({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const consentPhone = form.get("consentPhone") === "on";
+    const consentEmail = form.get("consentEmail") === "on";
+    const consentSms = form.get("consentSms") === "on";
     await onSubmit({
       firstName: String(form.get("firstName") ?? ""),
       lastName: String(form.get("lastName") ?? ""),
@@ -1390,7 +1408,10 @@ function ContactForm({
       state: String(form.get("state") ?? defaultState).toUpperCase(),
       preferredContact: String(form.get("preferredContact") ?? "Phone"),
       consentEducation: form.get("consentEducation") === "on",
-      consentMarketing: form.get("consentMarketing") === "on",
+      consentPhone,
+      consentEmail,
+      consentSms,
+      consentMarketing: consentPhone || consentEmail || consentSms,
       consentMatchingShare: form.get("consentMatchingShare") === "on",
       turnstileToken,
     });
@@ -1452,7 +1473,7 @@ function ContactForm({
           Acknowledgments & optional permissions
         </legend>
         <p className="text-[10px] uppercase tracking-wide text-[var(--altus-text-secondary)]">
-          Consent version {HIGHWATER_PUBLIC_CONSENT_VERSION} · draft for legal review
+          Consent version {HIGHWATER_PUBLIC_CONSENT_VERSION}
         </p>
         <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
           <input
@@ -1469,10 +1490,26 @@ function ContactForm({
         <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
           <input
             type="checkbox"
-            name="consentMarketing"
+            name="consentPhone"
             className="mt-1 h-5 w-5 shrink-0"
           />
-          <span>{HIGHWATER_CONSENT_MARKETING_TEXT}</span>
+          <span>{HIGHWATER_CONSENT_PHONE_TEXT}</span>
+        </label>
+        <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
+          <input
+            type="checkbox"
+            name="consentEmail"
+            className="mt-1 h-5 w-5 shrink-0"
+          />
+          <span>{HIGHWATER_CONSENT_EMAIL_TEXT}</span>
+        </label>
+        <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
+          <input
+            type="checkbox"
+            name="consentSms"
+            className="mt-1 h-5 w-5 shrink-0"
+          />
+          <span>{HIGHWATER_CONSENT_SMS_TEXT}</span>
         </label>
         <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
           <input

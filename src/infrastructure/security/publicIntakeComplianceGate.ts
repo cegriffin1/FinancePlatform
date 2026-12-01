@@ -4,7 +4,11 @@
  * activation paths when compliance prerequisites are missing.
  */
 
-import { isHighwaterLegalDocumentsApproved } from "@/lib/highwaterLegalConfig";
+import { isHighwaterEducationalLeadIntakeAuthorized } from "@/domain/compliance/highwaterEducationalLeadAuthorization";
+import {
+  areHighwaterLegalDocumentsPublished,
+  isHighwaterLegalDocumentsApproved,
+} from "@/lib/highwaterLegalConfig";
 import { isPublicConsumerLaunchOpen } from "@/lib/launchGate";
 import { isLifeInsuranceTemplateKey } from "@/application/life-insurance/assessmentDefinition";
 import { isRetirementAnnuityTemplateKey } from "@/application/retirement/annuityConsultationDefinition";
@@ -22,7 +26,8 @@ export type ComplianceBlock = {
     | "florida_annuity_training"
     | "advertising"
     | "draft_consent"
-    | "privacy_notice";
+    | "privacy_notice"
+    | "founder_authorization";
 };
 
 function envFlagTrue(name: string): boolean {
@@ -42,11 +47,25 @@ export function isFloridaLifeAppointmentsVerified(): boolean {
   return envFlagTrue("ALTUS_FL_LIFE_APPOINTMENTS_VERIFIED");
 }
 
-/** Counsel has approved live consent language (not draft_for_legal_review). */
+/**
+ * Consent language authorized for live capture.
+ * Life campaigns use ALTUS_PUBLIC_CONSENT_APPROVED.
+ * Highwater educational path may use HIGHWATER_PUBLIC_CONSENT_AUTHORIZED
+ * or founder educational intake authorization with published policies.
+ */
 export function isPublicConsentLanguageApproved(): boolean {
   return (
     envFlagTrue("ALTUS_PUBLIC_CONSENT_APPROVED") ||
+    envFlagTrue("HIGHWATER_PUBLIC_CONSENT_AUTHORIZED") ||
     isHighwaterLegalDocumentsApproved()
+  );
+}
+
+export function isHighwaterEducationalConsentAuthorized(): boolean {
+  return (
+    envFlagTrue("HIGHWATER_PUBLIC_CONSENT_AUTHORIZED") ||
+    (isHighwaterEducationalLeadIntakeAuthorized() &&
+      areHighwaterLegalDocumentsPublished())
   );
 }
 
@@ -87,9 +106,11 @@ export function isRetirementAnnuityConsentApproved(): boolean {
  * RHP retirement/annuity campaigns use separate flags — life Approval C does NOT
  * authorize annuity intake.
  *
- * HIGHWATER_LEGAL_DOCUMENTS_STATUS remains the Highwater Capital counsel gate for
- * Highwater-owned retirement/public surfaces — do not set it to imply counsel
- * review that has not occurred.
+ * Highwater educational lead path:
+ * - Requires founder educational intake authorization
+ * - Requires published (or counsel-approved) Privacy/Terms — not a fabricated counsel certificate
+ * - Requires Highwater consent authorization
+ * Do not set HIGHWATER_LEGAL_DOCUMENTS_STATUS=approved without genuine counsel approval.
  */
 export function evaluatePublicIntakeCompliance(input: {
   templateKey?: string | null;
@@ -165,19 +186,27 @@ export function evaluatePublicIntakeCompliance(input: {
       });
     }
   } else {
-    if (!isHighwaterLegalDocumentsApproved()) {
+    if (!isHighwaterEducationalLeadIntakeAuthorized()) {
       blocks.push({
         code: COMPLIANCE_BLOCKED_CODE,
         reason:
-          "Privacy Policy / Terms are not counsel-approved (HIGHWATER_LEGAL_DOCUMENTS_STATUS).",
+          "Highwater educational lead intake is not founder-authorized (HIGHWATER_EDUCATIONAL_LEAD_INTAKE_AUTHORIZED).",
+        control: "founder_authorization",
+      });
+    }
+    if (!areHighwaterLegalDocumentsPublished()) {
+      blocks.push({
+        code: COMPLIANCE_BLOCKED_CODE,
+        reason:
+          "Privacy Policy / Terms are not published (set HIGHWATER_LEGAL_DOCUMENTS_STATUS=published after accurate disclosures are live; use approved only for genuine counsel approval).",
         control: "privacy_notice",
       });
     }
-    if (!isPublicConsentLanguageApproved()) {
+    if (!isHighwaterEducationalConsentAuthorized()) {
       blocks.push({
         code: COMPLIANCE_BLOCKED_CODE,
         reason:
-          "Public consent language remains draft until ALTUS_PUBLIC_CONSENT_APPROVED or legal documents are approved.",
+          "Highwater consent language is not authorized (HIGHWATER_PUBLIC_CONSENT_AUTHORIZED or founder intake authorization with published policies).",
         control: "draft_consent",
       });
     }

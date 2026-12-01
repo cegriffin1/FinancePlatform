@@ -11,16 +11,31 @@ export const PUBLIC_CONSENT_VERSION_V1 = "altus-public-consent-v1";
 export const PUBLIC_CONSENT_TEXT_V1 =
   "I agree to be contacted by phone, email, or text about retirement planning options related to this assessment. Message/data rates may apply. I can opt out anytime. This is not an offer of insurance or securities.";
 
-/** v2.1 — education required; matching + marketing optional. */
-export const HIGHWATER_PUBLIC_CONSENT_VERSION = "highwater-public-consent-v2.1";
+/** v2.2 — education required; email/SMS/matching optional and separate. */
+export const HIGHWATER_PUBLIC_CONSENT_VERSION = "highwater-public-consent-v2.2";
 
 /** Required — educational disclaimer (not permission to market or match). */
 export const HIGHWATER_CONSENT_EDUCATION_TEXT =
-  "I understand that Highwater Capital provides independent financial education and optional advisor matching, and that this assessment and its results are educational information only — not individualized financial, tax, legal, or investment advice, and not an advisor–client relationship.";
+  "I understand that Highwater Capital provides independent financial education and optional advisor matching, and that this assessment and its results are educational information only — not individualized financial, tax, legal, or investment advice, and not an advisor–client relationship. Participation is voluntary.";
 
 /**
- * Optional — marketing / proactive follow-up communications.
- * Distinct from providing contact details to receive your own educational summary.
+ * Optional — phone contact for educational follow-up / callback handling.
+ * Distinct from providing contact details solely to receive your summary.
+ */
+export const HIGHWATER_CONSENT_PHONE_TEXT =
+  "Optional: I agree that Highwater Capital may contact me by phone about my assessment inquiry and related educational follow-up. I can opt out at any time.";
+
+/** Optional — email follow-up (automated marketing email remains disabled until separately authorized). */
+export const HIGHWATER_CONSENT_EMAIL_TEXT =
+  "Optional: I agree that Highwater Capital may contact me by email about my assessment inquiry and related educational follow-up. I can unsubscribe at any time.";
+
+/** Optional — SMS (automated SMS remains disabled until separately authorized). */
+export const HIGHWATER_CONSENT_SMS_TEXT =
+  "Optional: I agree that Highwater Capital may contact me by text message about my assessment inquiry. Message and data rates may apply. Reply STOP to opt out. Automated SMS campaigns remain disabled until separately authorized.";
+
+/**
+ * @deprecated Prefer HIGHWATER_CONSENT_PHONE_TEXT / EMAIL / SMS.
+ * Kept for audit continuity of v2.1 captures.
  */
 export const HIGHWATER_CONSENT_MARKETING_TEXT =
   "Optional: I agree that Highwater Capital may contact me by phone, email, or text for educational follow-up and related offerings beyond delivering my assessment summary. Message and data rates may apply. I can opt out at any time.";
@@ -38,7 +53,11 @@ export const HIGHWATER_CONSENT_PRIVACY_NOTE =
 
 export type HighwaterConsentChoices = {
   educationAcknowledged: boolean;
+  /** Aggregated optional outreach (phone/email/sms). */
   marketingOptIn: boolean;
+  phoneOptIn?: boolean;
+  emailOptIn?: boolean;
+  smsOptIn?: boolean;
   matchingShareOptIn: boolean;
 };
 
@@ -46,17 +65,22 @@ export type HighwaterConsentEvidence = {
   version: string;
   captured_at: string;
   source: "highwater_retirement_assessment_web";
-  draft_for_legal_review: true;
+  /** True only when language is still unpublished draft; false when founder-authorized live. */
+  draft_for_legal_review: boolean;
   choices: HighwaterConsentChoices;
   language: {
     education: string;
-    marketing: string;
+    phone: string;
+    email: string;
+    sms: string;
     matching_share: string;
     privacy: string;
   };
+  authorized_contact_channels: string[];
   session_id?: string | null;
   campaign_id?: string | null;
   organization_id?: string | null;
+  lead_id?: string | null;
 };
 
 export function buildHighwaterConsentEvidence(input: {
@@ -65,26 +89,51 @@ export function buildHighwaterConsentEvidence(input: {
   sessionId?: string | null;
   campaignId?: string | null;
   organizationId?: string | null;
+  leadId?: string | null;
+  draftForLegalReview?: boolean;
 }): HighwaterConsentEvidence {
+  const phoneOptIn = Boolean(
+    input.choices.phoneOptIn ?? input.choices.marketingOptIn,
+  );
+  const emailOptIn = Boolean(
+    input.choices.emailOptIn ?? input.choices.marketingOptIn,
+  );
+  const smsOptIn = Boolean(
+    input.choices.smsOptIn ?? input.choices.marketingOptIn,
+  );
+  const marketingOptIn = phoneOptIn || emailOptIn || smsOptIn;
+  const channels: string[] = ["assessment_summary"];
+  if (phoneOptIn) channels.push("phone");
+  if (emailOptIn) channels.push("email");
+  if (smsOptIn) channels.push("sms");
+  if (input.choices.matchingShareOptIn) channels.push("matching_share");
+
   return {
     version: HIGHWATER_PUBLIC_CONSENT_VERSION,
     captured_at: input.capturedAt ?? new Date().toISOString(),
     source: "highwater_retirement_assessment_web",
-    draft_for_legal_review: true,
+    draft_for_legal_review: input.draftForLegalReview ?? false,
     choices: {
       educationAcknowledged: Boolean(input.choices.educationAcknowledged),
-      marketingOptIn: Boolean(input.choices.marketingOptIn),
+      marketingOptIn,
+      phoneOptIn,
+      emailOptIn,
+      smsOptIn,
       matchingShareOptIn: Boolean(input.choices.matchingShareOptIn),
     },
     language: {
       education: HIGHWATER_CONSENT_EDUCATION_TEXT,
-      marketing: HIGHWATER_CONSENT_MARKETING_TEXT,
+      phone: HIGHWATER_CONSENT_PHONE_TEXT,
+      email: HIGHWATER_CONSENT_EMAIL_TEXT,
+      sms: HIGHWATER_CONSENT_SMS_TEXT,
       matching_share: HIGHWATER_CONSENT_MATCHING_SHARE_TEXT,
       privacy: HIGHWATER_CONSENT_PRIVACY_NOTE,
     },
+    authorized_contact_channels: channels,
     session_id: input.sessionId ?? null,
     campaign_id: input.campaignId ?? null,
     organization_id: input.organizationId ?? null,
+    lead_id: input.leadId ?? null,
   };
 }
 
@@ -113,16 +162,14 @@ export function parseConsentEvidenceFromStorage(
 
 /** Human-readable rollup of presented language (for consent_text field in-memory). */
 export function buildHighwaterConsentTextPresented(
-  choices: HighwaterConsentChoices,
+  _choices: HighwaterConsentChoices,
 ): string {
-  const parts = [HIGHWATER_CONSENT_EDUCATION_TEXT];
-  if (choices.marketingOptIn) parts.push(HIGHWATER_CONSENT_MARKETING_TEXT);
-  if (choices.matchingShareOptIn) parts.push(HIGHWATER_CONSENT_MATCHING_SHARE_TEXT);
-  parts.push(HIGHWATER_CONSENT_PRIVACY_NOTE);
   // Always include optional texts as "presented" for audit of what was shown
   return [
     HIGHWATER_CONSENT_EDUCATION_TEXT,
-    HIGHWATER_CONSENT_MARKETING_TEXT,
+    HIGHWATER_CONSENT_PHONE_TEXT,
+    HIGHWATER_CONSENT_EMAIL_TEXT,
+    HIGHWATER_CONSENT_SMS_TEXT,
     HIGHWATER_CONSENT_MATCHING_SHARE_TEXT,
     HIGHWATER_CONSENT_PRIVACY_NOTE,
   ].join(" ");

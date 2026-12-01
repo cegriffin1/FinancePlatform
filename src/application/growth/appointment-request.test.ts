@@ -23,7 +23,9 @@ beforeEach(() => {
   // Unit-test fixture only (sim store). Mirrors counsel-approved Highwater path
   // so appointment preference tests are not blocked by the production legal gate.
   process.env.HIGHWATER_PUBLIC_LAUNCH = "open";
-  process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "approved";
+  process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "published";
+  process.env.HIGHWATER_EDUCATIONAL_LEAD_INTAKE_AUTHORIZED = "true";
+  process.env.HIGHWATER_PUBLIC_CONSENT_AUTHORIZED = "true";
   process.env.ALTUS_PUBLIC_CONSENT_APPROVED = "true";
 });
 

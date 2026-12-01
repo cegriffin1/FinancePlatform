@@ -11,7 +11,9 @@ describe("Production Foundation — public golden path (simulation mode)", () =>
     vi.stubEnv("ALTUS_DATA_MODE", "simulation");
     // Test-only counsel fixture for Highwater-owned retirement path — does not
     // approve production legal documents.
-    vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "approved");
+    vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "published");
+  vi.stubEnv("HIGHWATER_EDUCATIONAL_LEAD_INTAKE_AUTHORIZED", "true");
+  vi.stubEnv("HIGHWATER_PUBLIC_CONSENT_AUTHORIZED", "true");
     vi.stubEnv("ALTUS_PUBLIC_CONSENT_APPROVED", "true");
   });
 

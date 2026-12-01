@@ -9,7 +9,9 @@ describe("buildRetirementFunnelMetrics", () => {
   beforeEach(() => {
     resetSimStore();
     vi.stubEnv("ALTUS_DATA_MODE", "simulation");
-    vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "approved");
+    vi.stubEnv("HIGHWATER_LEGAL_DOCUMENTS_STATUS", "published");
+  vi.stubEnv("HIGHWATER_EDUCATIONAL_LEAD_INTAKE_AUTHORIZED", "true");
+  vi.stubEnv("HIGHWATER_PUBLIC_CONSENT_AUTHORIZED", "true");
     vi.stubEnv("ALTUS_PUBLIC_CONSENT_APPROVED", "true");
   });
 

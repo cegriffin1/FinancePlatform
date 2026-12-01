@@ -66,6 +66,8 @@ export type PublicLeadSubmission = {
     consentContact?: boolean;
     /** Optional phone/email follow-up about this consultation request. */
     consentMarketing?: boolean;
+    consentPhone?: boolean;
+    consentEmail?: boolean;
     /** Optional transactional SMS (required when preferredContact is SMS/text). */
     consentSms?: boolean;
     /** Optional advisor matching / data sharing. */
@@ -838,7 +840,19 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     if (!educationOk) {
       throw new Error("Educational acknowledgment is required");
     }
+    const phoneOptIn =
+      input.contact.consentPhone === true ||
+      input.contact.consentMarketing === true ||
+      input.contact.consentContact === true;
+    const emailOptIn =
+      input.contact.consentEmail === true ||
+      input.contact.consentMarketing === true ||
+      input.contact.consentContact === true;
+    const smsOptInExplicit = input.contact.consentSms === true;
     const marketingOptIn =
+      phoneOptIn ||
+      emailOptIn ||
+      smsOptInExplicit ||
       input.contact.consentMarketing === true ||
       input.contact.consentContact === true;
     const matchingShare = input.contact.consentMatchingShare === true;
@@ -846,7 +860,8 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
       org?.id ?? session?.organization_id ?? campaign.organization_id ?? null;
 
     if (lifeInsurance || retirementAnnuity) {
-      const smsOptIn = input.contact.consentSms === true;
+      const smsOptIn = smsOptInExplicit;
+
       const preferred = String(input.contact.preferredContact || "").toLowerCase();
       if ((preferred === "sms" || preferred === "text") && !smsOptIn) {
         throw new Error(
@@ -891,6 +906,9 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
       const choices = {
         educationAcknowledged: true,
         marketingOptIn,
+        phoneOptIn,
+        emailOptIn,
+        smsOptIn: smsOptInExplicit,
         matchingShareOptIn: matchingShare,
       };
       const evidence = buildHighwaterConsentEvidence({
@@ -899,6 +917,8 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
         sessionId: input.sessionId ?? session?.id ?? null,
         campaignId: campaign.id,
         organizationId: orgIdForConsent,
+        leadId: lead.id,
+        draftForLegalReview: false,
       });
       lead.compliance.contact_consent = true;
       lead.compliance.marketing_consent = marketingOptIn;

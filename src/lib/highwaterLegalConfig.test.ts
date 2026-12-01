@@ -6,11 +6,19 @@ import {
 } from "@/lib/highwaterLegalConfig";
 
 describe("highwaterLegalConfig", () => {
-  it("defaults legal documents to draft", () => {
+  it("defaults legal documents to draft and accepts published", () => {
     const previous = process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS;
     delete process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS;
     try {
       expect(getHighwaterLegalDocumentsStatus()).toBe("draft");
+      process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = "published";
+      expect(getHighwaterLegalDocumentsStatus()).toBe("published");
+      expect(
+        canExposeFullDraftLegalBody({
+          nodeEnv: "production",
+          legalStatus: "published",
+        }),
+      ).toBe(true);
     } finally {
       if (previous === undefined) delete process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS;
       else process.env.HIGHWATER_LEGAL_DOCUMENTS_STATUS = previous;

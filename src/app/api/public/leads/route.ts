@@ -40,6 +40,9 @@ const bodySchema = z.object({
     consentEducation: z.literal(true),
     /** Optional marketing / proactive follow-up. */
     consentMarketing: z.boolean().optional().default(false),
+    consentPhone: z.boolean().optional().default(false),
+    consentEmail: z.boolean().optional().default(false),
+    consentSms: z.boolean().optional().default(false),
     /** @deprecated Prefer consentMarketing. */
     consentContact: z.boolean().optional(),
     /** Optional advisor matching / information sharing. */
@@ -130,9 +133,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Submission rejected" }, { status: 400 });
     }
 
+    const phone = parsed.contact.consentPhone === true;
+    const email = parsed.contact.consentEmail === true;
+    const sms = parsed.contact.consentSms === true;
     const marketing =
       parsed.contact.consentMarketing === true ||
-      parsed.contact.consentContact === true;
+      parsed.contact.consentContact === true ||
+      phone ||
+      email ||
+      sms;
     const matching = parsed.contact.consentMatchingShare === true;
 
     const result = await processPublicLeadSubmission({
@@ -146,6 +155,9 @@ export async function POST(request: Request) {
         consent: true,
         consentEducation: true,
         consentMarketing: marketing,
+        consentPhone: phone,
+        consentEmail: email,
+        consentSms: sms,
         consentMatchingShare: matching,
       },
     });

@@ -1,5 +1,6 @@
 import {
   HIGHWATER_LEGAL_DRAFT_EFFECTIVE_LABEL,
+  HIGHWATER_LEGAL_PUBLISHED_LABEL,
   HIGHWATER_PRIVACY_DRAFT_SECTIONS,
   HIGHWATER_TERMS_DRAFT_SECTIONS,
   legalDocumentMeta,
@@ -33,12 +34,12 @@ export function HighwaterLegalDocumentPage({
         draftBanner={false}
       >
         <p>
-          The {meta.title.toLowerCase()} for Highwater Capital is undergoing legal
-          review and is not published for customers yet.
+          The {meta.title.toLowerCase()} for Highwater Capital is not published
+          for customers yet.
         </p>
         <p>
           You may still submit a privacy-related request using the privacy request
-          form. We do not publish unapproved legal commitments on this page.
+          form.
         </p>
       </HighwaterLegalShell>
     );
@@ -47,8 +48,10 @@ export function HighwaterLegalDocumentPage({
   const draftBanner = status === "draft";
   const effectiveLabel =
     status === "approved"
-      ? `Effective upon approved publication (${meta.version})`
-      : HIGHWATER_LEGAL_DRAFT_EFFECTIVE_LABEL;
+      ? `Counsel-approved publication (${meta.version})`
+      : status === "published"
+        ? `${HIGHWATER_LEGAL_PUBLISHED_LABEL} (${meta.version})`
+        : HIGHWATER_LEGAL_DRAFT_EFFECTIVE_LABEL;
 
   return (
     <HighwaterLegalShell
