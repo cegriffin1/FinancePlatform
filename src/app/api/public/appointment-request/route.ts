@@ -16,6 +16,9 @@ import {
 } from "@/lib/safeJsonBody";
 import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
+import { hardBookConsultation } from "@/application/calendar/AppointmentBookingService";
+import { getOrganizationAvailability } from "@/application/calendar/AvailabilityService";
+import { countConfirmedAgents } from "@/application/calendar/ConsultationAgentService";
 
 const bodySchema = z.object({
   organizationSlug: z.string().min(1).max(64),
@@ -171,6 +174,60 @@ export async function POST(request: Request) {
       });
     }
 
+    // Hard booking when org availability is published, env+org gates open,
+    // and at least one consultation agent has confirmed availability.
+    const availability = await getOrganizationAvailability({
+      organizationId: session.organization_id,
+      durationMinutes: validated.value.durationMinutes,
+      consumerTimeZone: validated.value.timeZone,
+    });
+    const confirmedAgents = await countConfirmedAgents(session.organization_id);
+    if (
+      availability.hardBookingAuthorized &&
+      confirmedAgents > 0 &&
+      !availability.preference_fallback_recommended
+    ) {
+      const booked = await hardBookConsultation({
+        organizationId: session.organization_id,
+        leadId: parsed.leadId,
+        startsAtIso: validated.value.preferredAtIso,
+        durationMinutes: validated.value.durationMinutes,
+        timeZone: validated.value.timeZone,
+        date: validated.value.preferredDate,
+        time: validated.value.preferredTime,
+        preferredContactMethod:
+          parsed.preferredContact || lead.preferred_contact || "Phone",
+        campaignId: session.campaign_id,
+      });
+      if (booked.ok) {
+        return NextResponse.json({
+          ok: true,
+          duplicate: false,
+          appointmentId: booked.appointmentId,
+          appointmentRequestId: booked.appointmentId,
+          status: booked.status,
+          confirmed: true,
+          durationMinutes: validated.value.durationMinutes,
+          startsAtIso: validated.value.preferredAtIso,
+          timeZone: validated.value.timeZone,
+          icsPath: `/api/public/appointment-ics?appointmentId=${encodeURIComponent(booked.appointmentId)}&sessionId=${encodeURIComponent(parsed.sessionId)}&resumeToken=${encodeURIComponent(parsed.resumeToken)}`,
+          message:
+            "Your consultation is confirmed. Download the calendar invitation for your records.",
+        });
+      }
+      if (booked.code === "CONFLICT" || booked.code === "SLOT_UNAVAILABLE") {
+        return NextResponse.json(
+          {
+            error: booked.error,
+            code: booked.code,
+            confirmed: false,
+          },
+          { status: 409 },
+        );
+      }
+      // HARD_BOOKING_DISABLED / PERSISTENCE → fall through to preference request
+    }
+
     const result = await persistPreferredAppointmentRequest({
       lead,
       preference: validated.value,
@@ -205,7 +262,7 @@ export async function POST(request: Request) {
       timeZone: validated.value.timeZone,
       icsPath: `/api/public/appointment-ics?appointmentId=${encodeURIComponent(result.appointmentId)}&sessionId=${encodeURIComponent(parsed.sessionId)}&resumeToken=${encodeURIComponent(parsed.resumeToken)}`,
       message:
-        "Preference received. Download the .ics invite for Apple Calendar — this is not an iCloud sync.",
+        "Preference received. Download the .ics invite for Apple Calendar — this is not an iCloud sync. Confirmed booking opens when live availability is published.",
     });
   } catch (error) {
     const limited = jsonBodyErrorResponse(error);

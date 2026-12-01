@@ -97,18 +97,25 @@ export async function getOrganizationAvailability(input: {
   const published = Boolean(settings.availabilityPublished);
   const preview = Boolean(input.includeUnpublishedPreview);
   const exposeSlots = published || preview;
+  // Native-only orgs: stale iCloud sync must not block published native slots.
+  const icloudConnected = cached.blocks.some(
+    (b) => b.source === "icloud_freebusy",
+  );
+  const externalStale = Boolean(icloudConnected && cached.stale);
 
   return {
     ...result,
     slots: exposeSlots ? result.slots : [],
     hardBookingAuthorized:
-      published && canHardBookAppointments(settings.hardBookingEnabled),
+      published &&
+      canHardBookAppointments(settings.hardBookingEnabled) &&
+      !externalStale,
     organizationId: input.organizationId,
     icloud_sync:
       published &&
       !cached.stale &&
       cached.blocks.some((b) => b.source === "icloud_freebusy"),
-    preference_fallback_recommended: !published || cached.stale,
+    preference_fallback_recommended: !published || externalStale,
     availability_published: published,
     internal_preview: preview && !published,
   };

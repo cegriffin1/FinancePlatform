@@ -21,6 +21,7 @@ import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { isSupabaseDataMode } from "@/lib/dataMode";
 import { getSimStore } from "@/application/growth/simulationStore";
 import { dispatchFounderAlert } from "@/infrastructure/ops/founderAlerts";
+import { pickNextConsultationAgent } from "@/application/calendar/ConsultationAgentService";
 
 export type HardBookInput = {
   organizationId: string;
@@ -32,6 +33,8 @@ export type HardBookInput = {
   time: string;
   preferredContactMethod?: string;
   agentName?: string;
+  agentId?: string | null;
+  campaignId?: string | null;
   notes?: string;
 };
 
@@ -114,6 +117,23 @@ export async function hardBookConsultation(
   const appointmentId = randomUUID();
   const externalUid = `altus-${appointmentId}@highwaterctl.com`;
 
+  const assigned =
+    input.agentId && input.agentName
+      ? { profileId: input.agentId, displayName: input.agentName }
+      : await pickNextConsultationAgent({
+          organizationId: input.organizationId,
+          campaignId: input.campaignId,
+          startsAtIso: input.startsAtIso,
+        }).then((a) =>
+          a
+            ? { profileId: a.profileId, displayName: a.displayName }
+            : null,
+        );
+  const agentId =
+    assigned?.profileId ?? "00000000-0000-4000-8000-000000000000";
+  const agentName =
+    assigned?.displayName ?? input.agentName ?? "Pending assignment";
+
   // 1) ALTUS reservation first
   if (!isSupabaseDataMode()) {
     const store = getSimStore();
@@ -130,8 +150,8 @@ export async function hardBookConsultation(
       id: appointmentId,
       organization_id: input.organizationId,
       lead_id: input.leadId,
-      agent_id: "00000000-0000-4000-8000-000000000000",
-      agent_name: input.agentName ?? "Pending assignment",
+      agent_id: agentId,
+      agent_name: agentName,
       scheduled_at: input.startsAtIso,
       preferred_contact_method: input.preferredContactMethod ?? "phone",
       notes: input.notes ?? "HARD_BOOKED",
@@ -145,7 +165,8 @@ export async function hardBookConsultation(
       id: appointmentId,
       organization_id: input.organizationId,
       lead_id: input.leadId,
-      agent_name: input.agentName ?? "Pending assignment",
+      agent_id: agentId,
+      agent_name: agentName,
       scheduled_at: input.startsAtIso,
       ends_at: endsAt,
       duration_minutes: input.durationMinutes,
@@ -167,6 +188,39 @@ export async function hardBookConsultation(
         error: "Unable to reserve appointment.",
       };
     }
+
+    // CRM: appointment status + activity on the lead
+    await supabase
+      .from("leads")
+      .update({
+        status: "appointment_set",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", input.leadId)
+      .eq("organization_id", input.organizationId);
+
+    await supabase
+      .from("crm_notes")
+      .insert({
+        organization_id: input.organizationId,
+        lead_id: input.leadId,
+        body: `Confirmed consultation reserved for ${input.startsAtIso} (${input.durationMinutes} min) with ${agentName}.`,
+        created_by: agentId,
+      })
+      .then(() => undefined)
+      .catch(() => undefined);
+
+    await supabase
+      .from("activities")
+      .insert({
+        organization_id: input.organizationId,
+        lead_id: input.leadId,
+        type: "system",
+        body: `Consultation appointment confirmed for ${input.startsAtIso} with ${agentName} (appointment ${appointmentId}).`,
+        created_by: agentId,
+      })
+      .then(() => undefined)
+      .catch(() => undefined);
   }
 
   // 2) External calendar (best-effort; pending_sync on failure)
@@ -218,6 +272,8 @@ export async function hardBookConsultation(
       scheduledAt: input.startsAtIso,
       durationMinutes: input.durationMinutes,
       syncStatus,
+      agentId,
+      agentName,
     },
   });
 

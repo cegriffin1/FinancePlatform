@@ -54,7 +54,8 @@ export function defaultOrganizationCalendarSettings(
     workingHours: DEFAULT_WORKING_HOURS,
     defaultDurationMinutes: 30,
     bufferMinutes: 15,
-    minNoticeMinutes: 24 * 60,
+    /** 2-hour minimum booking notice (founder Highwater scheduling default). */
+    minNoticeMinutes: 2 * 60,
     maxAdvanceDays: 30,
     holidayDates: [],
     hardBookingEnabled: false,

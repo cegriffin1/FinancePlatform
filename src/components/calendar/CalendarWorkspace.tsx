@@ -598,9 +598,40 @@ export function CalendarWorkspace() {
                   />
                 </label>
                 <p className="text-xs text-[var(--altus-text-secondary)]">
-                  Defaults: Mon–Fri 9:00–17:00 ET · 30 min · 15 min buffer · 24h
+                  Defaults: Mon–Fri 9:00–17:00 ET · 30 min · 15 min buffer · 2h
                   notice · 30-day window. Public publish is separate.
                 </p>
+                <button
+                  type="button"
+                  className="rounded-[8px] border border-[var(--altus-border)] px-3 py-1.5 text-xs font-semibold"
+                  onClick={() => {
+                    void (async () => {
+                      setError(null);
+                      const res = await fetch("/api/calendar/consultation-agents", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "confirm_availability",
+                          displayName: "Consultation agent",
+                        }),
+                      });
+                      const json = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        setError(
+                          typeof json.error === "string"
+                            ? json.error
+                            : "Unable to confirm availability",
+                        );
+                        return;
+                      }
+                      setMessage(
+                        "Your consultation availability is confirmed for Highwater appointment assignment.",
+                      );
+                    })();
+                  }}
+                >
+                  Confirm I accept Highwater consultations
+                </button>
                 <p className="text-xs text-[var(--altus-text-secondary)]">
                   Public availability published:{" "}
                   <strong>

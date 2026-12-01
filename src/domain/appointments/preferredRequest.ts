@@ -29,7 +29,7 @@ export type AppointmentPreferenceInput = {
 
 export type ValidatedAppointmentPreference = {
   preferredDate: string;
-  preferredTime: PreferredTimeSlot;
+  preferredTime: string;
   timeZone: string;
   durationMinutes: 30 | 60;
   /** Approximate ISO instant for the preferred local wall time. */
@@ -67,9 +67,8 @@ export function validateAppointmentPreference(
   if (!TIME_RE.test(preferredTime)) {
     return { ok: false, error: "Select a valid preferred time." };
   }
-  if (!(PREFERRED_TIME_SLOTS as readonly string[]).includes(preferredTime)) {
-    return { ok: false, error: "Select a preferred time from the available options." };
-  }
+  // Preference-only path historically used coarse slots; confirmed scheduling
+  // may return engine times (e.g. :30). Accept any valid HH:MM.
   if (!timeZone || timeZone.length < 3 || timeZone.length > 64) {
     return { ok: false, error: "Select a valid time zone." };
   }

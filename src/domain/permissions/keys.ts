@@ -131,6 +131,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<SystemRoleKey, PermissionKey[]> = 
     "leads.view_team",
     "leads.update",
     "calendar.view",
+    "calendar.manage",
     "pipeline.view",
     "pipeline.manage",
     "reports.view_team",

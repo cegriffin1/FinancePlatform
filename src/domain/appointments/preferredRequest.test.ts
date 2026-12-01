@@ -36,11 +36,25 @@ describe("preferred appointment request validation", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("rejects invalid time slots", () => {
+  it("accepts non-whitelisted HH:MM times (engine slots)", () => {
     const result = validateAppointmentPreference(
       {
         preferredDate: "2026-10-20",
         preferredTime: "10:17",
+        timeZone: "America/New_York",
+      },
+      future,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.preferredTime).toBe("10:17");
+  });
+
+  it("rejects malformed preferred times", () => {
+    const result = validateAppointmentPreference(
+      {
+        preferredDate: "2026-10-20",
+        preferredTime: "25:99",
         timeZone: "America/New_York",
       },
       future,

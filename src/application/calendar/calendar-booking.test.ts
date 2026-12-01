@@ -39,7 +39,7 @@ describe("native calendar booking (simulation)", () => {
       hardBookingEnabled: true,
     });
     expect(settings.bufferMinutes).toBe(15);
-    expect(settings.minNoticeMinutes).toBe(24 * 60);
+    expect(settings.minNoticeMinutes).toBe(2 * 60);
     expect(settings.maxAdvanceDays).toBe(30);
     expect(settings.availabilityPublished).toBe(false);
     expect(canHardBookAppointments(settings.hardBookingEnabled)).toBe(true);
