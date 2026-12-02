@@ -90,7 +90,9 @@ export function agentEmailFromDisplayName(env: EnvLike = process.env): string {
 }
 
 export function resendApiKey(env: EnvLike = process.env): string | null {
-  const key = env.RESEND_API_KEY?.trim();
+  const raw = env.RESEND_API_KEY?.trim() ?? "";
+  // Vercel/dashboard paste sometimes wraps secrets in quotes or includes a newline.
+  const key = raw.replace(/^['"]+|['"]+$/g, "").replace(/\r?\n/g, "").trim();
   return key || null;
 }
 

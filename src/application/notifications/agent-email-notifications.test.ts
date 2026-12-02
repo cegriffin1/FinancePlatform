@@ -62,4 +62,10 @@ describe("agent email notifications", () => {
       }),
     ).toBe(true);
   });
+
+  it("sanitizes quoted/newline Resend API keys", async () => {
+    const { resendApiKey } = await import("./agentEmailConfig");
+    expect(resendApiKey({ RESEND_API_KEY: '"re_test_key"' })).toBe("re_test_key");
+    expect(resendApiKey({ RESEND_API_KEY: "re_test_key\n" })).toBe("re_test_key");
+  });
 });
