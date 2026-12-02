@@ -15,6 +15,7 @@ import {
 import { CallOutcomePanel } from "@/components/crm/CallOutcomePanel";
 import { CallLeadAction } from "@/components/crm/CallLeadAction";
 import { LeadAppointmentPanel } from "@/components/crm/LeadAppointmentPanel";
+import { LeadScoreBreakdown } from "@/components/crm/LeadScoreBreakdown";
 import {
   classifyCallActivity,
   normalizePhoneForTel,
@@ -608,6 +609,8 @@ export default function LeadDetailPage({
         </p>
         <pre className="mt-2 whitespace-pre-wrap font-sans text-sm leading-relaxed">{brief}</pre>
       </section>
+
+      <LeadScoreBreakdown lead={lead} />
 
       <section className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4">
         <p className="text-[11px] font-bold uppercase tracking-wide text-[var(--altus-text-secondary)]">

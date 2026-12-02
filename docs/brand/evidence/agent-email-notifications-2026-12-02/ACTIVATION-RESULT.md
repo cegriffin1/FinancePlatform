@@ -4,12 +4,12 @@
 
 **Live sends ENABLED** (`AGENT_EMAIL_NOTIFICATIONS_ENABLED=true`).
 
-**Mailbox delivery not fully verified yet** — Resend accepted messages with provider IDs, but `last_event=delivered` / agent inbox confirmation is still outstanding. Treat as **provisionally active**.
+**Inbox delivery: CONFIRMED** — founder received direct confirmation from both Norge and Alex that Highwater test emails arrived in their inboxes. See `INBOX-CONFIRMED.md`.
 
-## Production deploy
+## Production deploy (email path)
 
 - Founder key redeploy: `dpl_285F59u8XLSLFwTiGYePt8fVLrMJ` (Ready)
-- Activation hardening: `dpl_J8KsNoZi74ABi4gD4rLXuuARCQvC` then `altus-or2k1eodp…` Ready on https://app.highwaterctl.com
+- Activation hardening: `dpl_J8KsNoZi74ABi4gD4rLXuuARCQvC` then subsequent Ready deploy on https://app.highwaterctl.com
 
 ## DNS
 
@@ -35,23 +35,21 @@
 | Norge@rhpinsurance.com | sent | `01a23866-ecc0-71b2-a595-e65968b870a5` |
 | amars.financial@gmail.com | sent | `01a23866-eda0-7a91-bf5c-3f07de6090ec` |
 
-### Event sweep (new_lead / appointment_confirmed / callback_requested)
+## Dedupe policy (post-closeout)
 
-- `providerAccepted: true`
-- Dedupe: Alex `new_lead` suppressed (`Superseded by appointment_confirmed`)
-- Callback + confirmed rows accepted with provider message IDs (see outbox around 20:22Z)
-- `deliveryVerified: false` (no `delivered` event observed in-app yet)
+- Suppress only **identical** `event_type` duplicates for the same recipient/group.
+- Do **not** suppress legitimate `new_lead` because a later `appointment_confirmed` occurs.
 
 ## Safety
 
-- Invalid-key historical outbox rows suppressed (6) — no backlog replay
-- Synthetic/test leads still excluded from genuine production notifications
+- Invalid-key historical outbox rows suppressed — no backlog replay
+- Synthetic/test leads excluded from genuine production notifications
 - RHP leads excluded; Highwater retirement campaign only
 - Customer marketing email / SMS / external distribution remain disabled
 - Notify wrappers remain best-effort (cannot interrupt intake/booking)
 
-## Remaining blockers / follow-ups
+## Remaining limitations
 
-1. **Inbox confirmation** from Norge and Alex for the labeled `[TEST]` emails.
-2. Confirm Resend dashboard shows **Delivered** (or wire webhook `RESEND_WEBHOOK_SECRET` for automatic `delivered` updates).
-3. Optional: raise DMARC from `p=none` after mailbox reputation looks healthy.
+1. Precise **24h / 1h reminder latency** is RESTRICTED on Hobby cron (daily).
+2. Optional: raise DMARC from `p=none` after mailbox reputation looks healthy.
+3. Optional: wire `RESEND_WEBHOOK_SECRET` for automatic `delivered` status updates (inbox already human-confirmed).

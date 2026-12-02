@@ -16,13 +16,9 @@ describe("agent email notifications", () => {
     expect(AGENT_EMAIL_SUBJECTS.callback_requested).toContain("Callback");
   });
 
-  it("coalesces appointment_confirmed above new_lead", () => {
-    expect(AGENT_EMAIL_EVENT_PRIORITY.appointment_confirmed).toBeGreaterThan(
-      AGENT_EMAIL_EVENT_PRIORITY.new_lead,
-    );
-    expect(AGENT_EMAIL_EVENT_PRIORITY.callback_requested).toBeGreaterThan(
-      AGENT_EMAIL_EVENT_PRIORITY.new_lead,
-    );
+  it("keeps distinct priorities for identical-event dedupe only", () => {
+    expect(AGENT_EMAIL_EVENT_PRIORITY.appointment_confirmed).toBeGreaterThan(0);
+    expect(AGENT_EMAIL_EVENT_PRIORITY.new_lead).toBeGreaterThan(0);
   });
 
   it("builds HTML/text without customer PII fields", () => {

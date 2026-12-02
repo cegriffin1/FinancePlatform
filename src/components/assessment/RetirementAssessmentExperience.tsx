@@ -12,15 +12,7 @@ import {
   type RetirementNextStepId,
 } from "@/domain/brand/highwater";
 import { HwIcon } from "@/components/highwater/ui/HwIcon";
-import {
-  HIGHWATER_CONSENT_EDUCATION_TEXT,
-  HIGHWATER_CONSENT_EMAIL_TEXT,
-  HIGHWATER_CONSENT_MATCHING_SHARE_TEXT,
-  HIGHWATER_CONSENT_PHONE_TEXT,
-  HIGHWATER_CONSENT_PRIVACY_NOTE,
-  HIGHWATER_CONSENT_SMS_TEXT,
-  HIGHWATER_PUBLIC_CONSENT_VERSION,
-} from "@/domain/compliance/consent";
+import { HIGHWATER_PUBLIC_CONSENT_VERSION } from "@/domain/compliance/consent";
 import { readAcquisitionAttribution } from "@/lib/acquisition/attribution";
 import {
   grantAnalyticsConsent,
@@ -28,6 +20,7 @@ import {
   trackAcquisitionEvent,
   trackAssessmentFunnelEvent,
 } from "@/lib/acquisition/analytics";
+import { formatAmPmFromHmm } from "@/lib/datetime/formatAmPm";
 
 export type RetirementAssessmentProps = {
   organizationSlug: string;
@@ -1470,7 +1463,7 @@ function ContactForm({
 
       <fieldset className="mt-5 space-y-3">
         <legend className="text-sm font-bold text-[var(--altus-text)]">
-          Acknowledgments & optional permissions
+          Required acknowledgment
         </legend>
         <p className="text-[10px] uppercase tracking-wide text-[var(--altus-text-secondary)]">
           Consent version {HIGHWATER_PUBLIC_CONSENT_VERSION}
@@ -1483,69 +1476,37 @@ function ContactForm({
             className="mt-1 h-5 w-5 shrink-0"
           />
           <span>
-            <span className="font-semibold text-[var(--altus-text)]">Required. </span>
-            {HIGHWATER_CONSENT_EDUCATION_TEXT}
+            <span className="font-semibold text-[var(--altus-text)]">
+              Required to continue.{" "}
+            </span>
+            I agree to the{" "}
+            <a
+              href="/privacy-policy"
+              className="font-semibold text-[var(--altus-blue)] underline"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Privacy Policy
+            </a>{" "}
+            and{" "}
+            <a
+              href="/terms"
+              className="font-semibold text-[var(--altus-blue)] underline"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Terms of Use
+            </a>{" "}
+            and authorize Highwater Capital to use my submitted information to
+            process my assessment and respond to my requested consultation or
+            callback.
           </span>
         </label>
-        <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
-          <input
-            type="checkbox"
-            name="consentPhone"
-            className="mt-1 h-5 w-5 shrink-0"
-          />
-          <span>{HIGHWATER_CONSENT_PHONE_TEXT}</span>
-        </label>
-        <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
-          <input
-            type="checkbox"
-            name="consentEmail"
-            className="mt-1 h-5 w-5 shrink-0"
-          />
-          <span>{HIGHWATER_CONSENT_EMAIL_TEXT}</span>
-        </label>
-        <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
-          <input
-            type="checkbox"
-            name="consentSms"
-            className="mt-1 h-5 w-5 shrink-0"
-          />
-          <span>{HIGHWATER_CONSENT_SMS_TEXT}</span>
-        </label>
-        <label className="flex items-start gap-3 text-sm text-[var(--altus-text-secondary)]">
-          <input
-            type="checkbox"
-            name="consentMatchingShare"
-            className="mt-1 h-5 w-5 shrink-0"
-          />
-          <span>{HIGHWATER_CONSENT_MATCHING_SHARE_TEXT}</span>
-        </label>
-        <p className="text-xs leading-relaxed text-[var(--altus-text-secondary)]">
-          {HIGHWATER_CONSENT_PRIVACY_NOTE}{" "}
-          <a
-            href="/privacy/request"
-            className="font-semibold text-[var(--altus-blue)] underline"
-          >
-            Open privacy request form
-          </a>
-          {" · "}
-          <a
-            href="/privacy-policy"
-            className="font-semibold text-[var(--altus-blue)] underline"
-          >
-            Privacy Policy
-          </a>
-          {" · "}
-          <a
-            href="/terms"
-            className="font-semibold text-[var(--altus-blue)] underline"
-          >
-            Terms
-          </a>
-        </p>
-        <p className="text-[10px] uppercase tracking-wide text-[var(--altus-text-secondary)]">
-          Optional boxes stay unchecked unless you select them. Education vs advice
-          distinction is required before viewing your summary.
-        </p>
+        {/* Optional marketing / matching remain off unless separately authorized. */}
+        <input type="hidden" name="consentPhone" value="" />
+        <input type="hidden" name="consentEmail" value="" />
+        <input type="hidden" name="consentSms" value="" />
+        <input type="hidden" name="consentMatchingShare" value="" />
       </fieldset>
 
       {turnstileSiteKey ? (
@@ -1763,11 +1724,16 @@ function ConsultationSchedulerStep(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bookingNeedsRecovery, setBookingNeedsRecovery] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
 
   const dates = useMemo(
     () => [...new Set(slots.map((s) => s.date))].sort(),
     [slots],
   );
+  const availableDateSet = useMemo(() => new Set(dates), [dates]);
   const timesForDate = useMemo(
     () => slots.filter((s) => s.date === selectedDate),
     [slots, selectedDate],
@@ -1776,6 +1742,36 @@ function ConsultationSchedulerStep(props: {
     if (!selectedDate) return dates[0] ?? null;
     return dates.find((d) => d > selectedDate) ?? null;
   }, [dates, selectedDate]);
+  const monthCells = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const first = new Date(year, month, 1);
+    const startPad = (first.getDay() + 6) % 7; // Monday-first
+    const gridStart = new Date(year, month, 1 - startPad);
+    const cells: Array<{
+      key: string;
+      date: string;
+      day: number;
+      inMonth: boolean;
+      available: boolean;
+      weekend: boolean;
+    }> = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart);
+      d.setDate(gridStart.getDate() + i);
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const weekend = d.getDay() === 0 || d.getDay() === 6;
+      cells.push({
+        key: date,
+        date,
+        day: d.getDate(),
+        inMonth: d.getMonth() === month,
+        available: availableDateSet.has(date),
+        weekend,
+      });
+    }
+    return cells;
+  }, [calendarMonth, availableDateSet]);
 
   function applyLoadedSlots(
     nextSlots: Array<{ date: string; time: string; timeZone: string; label: string }>,
@@ -1784,6 +1780,20 @@ function ConsultationSchedulerStep(props: {
     setSelectedTime("");
     const firstDate = [...new Set(nextSlots.map((s) => s.date))].sort()[0] ?? "";
     setSelectedDate(firstDate);
+    if (firstDate) {
+      const [y, m] = firstDate.split("-").map(Number);
+      if (y && m) setCalendarMonth(new Date(y, m - 1, 1));
+    }
+  }
+
+  function friendlySlotLabel(date: string, time: string, minutes: number) {
+    const dateLabel = new Date(`${date}T12:00:00`).toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    });
+    return `${dateLabel} · ${formatAmPmFromHmm(time)} ET · ${minutes} minutes`;
   }
 
   function buildIllustrativeSlots(nextDuration: 30 | 60, zone: string) {
@@ -1945,7 +1955,7 @@ function ConsultationSchedulerStep(props: {
       }
       props.onBooked({
         icsPath: typeof json.icsPath === "string" ? json.icsPath : null,
-        label: slot.label,
+        label: friendlySlotLabel(slot.date, slot.time, duration),
         confirmed: Boolean(json.confirmed),
         message:
           json.message ||
@@ -1989,50 +1999,12 @@ function ConsultationSchedulerStep(props: {
         </p>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        {([30, 60] as const).map((mins) => (
-          <button
-            key={mins}
-            type="button"
-            className={`min-h-11 rounded-md px-4 text-sm font-semibold ${
-              duration === mins
-                ? "bg-[var(--altus-blue)] text-white"
-                : "border border-[var(--altus-border)]"
-            }`}
-            onClick={() => {
-              setDuration(mins);
-              void loadSlots(mins, timeZone);
-            }}
-          >
-            {mins} minutes
-          </button>
-        ))}
-      </div>
-
-      <label className="mt-4 block space-y-1 text-sm font-semibold">
-        Your time zone
-        <select
-          className="min-h-11 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2 text-sm font-normal"
-          value={timeZone}
-          onChange={(e) => {
-            const zone = e.target.value;
-            setTimeZone(zone);
-            void loadSlots(duration, zone);
-          }}
-        >
-          {[
-            "America/New_York",
-            "America/Chicago",
-            "America/Denver",
-            "America/Los_Angeles",
-            "America/Phoenix",
-          ].map((tz) => (
-            <option key={tz} value={tz}>
-              {tz.replace(/_/g, " ")}
-            </option>
-          ))}
-        </select>
-      </label>
+      <p className="mt-4 text-sm font-semibold text-[var(--altus-text)]">
+        All consultation times are shown in Eastern Time (ET).
+      </p>
+      <p className="mt-1 text-xs text-[var(--altus-text-secondary)]">
+        Monday–Friday · 9:00 AM–5:00 PM ET · 30-minute meetings · 2-hour notice
+      </p>
 
       <fieldset className="mt-4">
         <legend className="text-sm font-semibold">Consultation date</legend>
@@ -2043,36 +2015,83 @@ function ConsultationSchedulerStep(props: {
               : "No times available in this period."}
           </p>
         ) : (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {dates.map((d) => {
-              const selected = selectedDate === d;
-              const label = new Date(`${d}T12:00:00`).toLocaleDateString(
-                "en-US",
-                {
-                  weekday: "short",
-                  month: "short",
-                  day: "numeric",
-                },
-              );
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => {
-                    setSelectedDate(d);
-                    setSelectedTime("");
-                    setError(null);
-                  }}
-                  className={`min-h-11 rounded-[10px] border px-3 py-2 text-sm font-semibold ${
-                    selected
-                      ? "border-[var(--altus-blue)] bg-[var(--altus-soft)] text-[var(--altus-blue)]"
-                      : "border-[var(--altus-border)]"
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
+          <div className="mt-3 rounded-[14px] border border-[var(--altus-border)] bg-[var(--altus-soft)]/40 p-3 sm:p-4">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                className="min-h-11 min-w-11 rounded-md border border-[var(--altus-border)] bg-white px-3 text-sm font-semibold"
+                aria-label="Previous month"
+                onClick={() =>
+                  setCalendarMonth(
+                    (m) => new Date(m.getFullYear(), m.getMonth() - 1, 1),
+                  )
+                }
+              >
+                ‹
+              </button>
+              <p className="text-base font-bold text-[var(--altus-text)]">
+                {calendarMonth.toLocaleDateString("en-US", {
+                  month: "long",
+                  year: "numeric",
+                })}
+              </p>
+              <button
+                type="button"
+                className="min-h-11 min-w-11 rounded-md border border-[var(--altus-border)] bg-white px-3 text-sm font-semibold"
+                aria-label="Next month"
+                onClick={() =>
+                  setCalendarMonth(
+                    (m) => new Date(m.getFullYear(), m.getMonth() + 1, 1),
+                  )
+                }
+              >
+                ›
+              </button>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold uppercase tracking-wide text-[var(--altus-text-secondary)] sm:text-xs">
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+                <div key={d} className="py-1">
+                  {d}
+                </div>
+              ))}
+            </div>
+            <div className="mt-1 grid grid-cols-7 gap-1">
+              {monthCells.map((cell) => {
+                const selected = selectedDate === cell.date;
+                const disabled = !cell.available;
+                return (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    disabled={disabled}
+                    aria-label={`${cell.date}${cell.available ? " available" : " unavailable"}`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setSelectedDate(cell.date);
+                      setSelectedTime("");
+                      setError(null);
+                    }}
+                    className={`min-h-11 rounded-[10px] text-sm font-semibold transition ${
+                      !cell.inMonth
+                        ? "text-[var(--altus-text-secondary)]/50"
+                        : ""
+                    } ${
+                      selected
+                        ? "border-2 border-[var(--altus-blue)] bg-[var(--altus-blue)] text-white"
+                        : cell.available
+                          ? "border border-[var(--altus-blue)]/40 bg-white text-[var(--altus-blue)] hover:bg-[var(--altus-soft)]"
+                          : "cursor-not-allowed border border-transparent bg-transparent text-[var(--altus-text-secondary)]/40 line-through"
+                    }`}
+                  >
+                    {cell.day}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-xs text-[var(--altus-text-secondary)]">
+              Available dates are highlighted. Weekends and filled weekdays are
+              unavailable.
+            </p>
           </div>
         )}
       </fieldset>
@@ -2117,7 +2136,7 @@ function ConsultationSchedulerStep(props: {
             ) : null}
           </div>
         ) : (
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {timesForDate.map((s) => {
               const selected = selectedTime === s.time;
               return (
@@ -2125,13 +2144,13 @@ function ConsultationSchedulerStep(props: {
                   key={`${s.date}|${s.time}`}
                   type="button"
                   onClick={() => setSelectedTime(s.time)}
-                  className={`min-h-11 rounded-[10px] border px-3 py-2 text-sm font-semibold ${
+                  className={`min-h-12 rounded-[10px] border px-3 py-2 text-base font-semibold ${
                     selected
                       ? "border-[var(--altus-blue)] bg-[var(--altus-soft)] text-[var(--altus-blue)]"
                       : "border-[var(--altus-border)]"
                   }`}
                 >
-                  {s.time}
+                  {formatAmPmFromHmm(s.time)}
                 </button>
               );
             })}
@@ -2141,8 +2160,27 @@ function ConsultationSchedulerStep(props: {
 
       {error ? (
         <p className="mt-3 text-sm text-red-700" role="alert">
-          {error}
+          {error.includes("Lead does not belong") ||
+          error.includes("SLOT") ||
+          error.includes("session")
+            ? "That time is no longer available. Please choose another appointment or request a callback."
+            : error}
         </p>
+      ) : null}
+
+      {selectedDate && selectedTime ? (
+        <div className="mt-4 rounded-[12px] border border-[var(--altus-border)] bg-[var(--altus-soft)] px-4 py-3 text-sm text-[var(--altus-text)]">
+          <p className="font-semibold">Selected appointment</p>
+          <p className="mt-1">
+            {new Date(`${selectedDate}T12:00:00`).toLocaleDateString("en-US", {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            })}{" "}
+            · {formatAmPmFromHmm(selectedTime)} ET · {duration} minutes
+          </p>
+        </div>
       ) : null}
 
       {bookingNeedsRecovery && !props.illustrativeOnly ? (

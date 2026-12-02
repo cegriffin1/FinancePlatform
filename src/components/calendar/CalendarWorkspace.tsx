@@ -2,6 +2,22 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatAmPmFromIso } from "@/lib/datetime/formatAmPm";
+
+const ET = "America/New_York";
+
+function formatApptWhen(iso: string) {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      hour12: true,
+      timeZone: ET,
+    }).format(new Date(iso));
+  } catch {
+    return formatAmPmFromIso(iso, ET);
+  }
+}
 
 type Appointment = {
   id: string;
@@ -290,7 +306,8 @@ export function CalendarWorkspace() {
           </h1>
           <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
             Native ALTUS scheduling — appointments, availability, and pending
-            requests.{" "}
+            requests. Times display in Eastern Time (ET). Highwater business
+            hours default to 9:00 AM–5:00 PM ET.{" "}
             <Link
               href="/app/settings/integrations/calendar"
               className="font-semibold text-[var(--altus-blue)] underline"
@@ -396,7 +413,7 @@ export function CalendarWorkspace() {
                       {a.isPreferenceOnly ? " (preference)" : ""}
                     </p>
                     <p className="text-xs text-[var(--altus-text-secondary)]">
-                      {new Date(a.scheduledAt).toLocaleString()} · {a.agentName}
+                      {formatApptWhen(a.scheduledAt)} ET · {a.agentName}
                       {a.syncStatus ? ` · sync ${a.syncStatus}` : ""}
                     </p>
                   </div>
@@ -440,17 +457,14 @@ export function CalendarWorkspace() {
                 </li>
               ) : null}
             </ul>
-          ) : (
-            <div
-              className={`grid gap-1 ${view === "month" ? "grid-cols-7" : view === "week" ? "grid-cols-7" : "grid-cols-1"}`}
-            >
+          ) : view === "month" ? (
+            <div className="grid grid-cols-7 gap-1">
               {daysInView.map((day) => {
                 const key = ymd(day);
                 const dayAppts = appointments.filter(
                   (a) => ymd(new Date(a.scheduledAt)) === key,
                 );
-                const inMonth =
-                  view !== "month" || day.getMonth() === cursor.getMonth();
+                const inMonth = day.getMonth() === cursor.getMonth();
                 return (
                   <div
                     key={key}
@@ -468,10 +482,7 @@ export function CalendarWorkspace() {
                             href={`/app/leads/${a.leadId}`}
                             className="block truncate rounded bg-[var(--altus-soft)] px-1 py-0.5 text-[10px] font-semibold text-[var(--altus-text)]"
                           >
-                            {new Date(a.scheduledAt).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}{" "}
+                            {formatAmPmFromIso(a.scheduledAt, ET)}{" "}
                             {a.leadName || a.status}
                           </Link>
                         </li>
@@ -486,6 +497,74 @@ export function CalendarWorkspace() {
                 );
               })}
             </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <p className="mb-2 text-xs text-[var(--altus-text-secondary)]">
+                Showing 9:00 AM–5:00 PM ET. Appointments outside this window
+                remain in List view.
+              </p>
+              <div
+                className={`grid min-w-[640px] gap-1 ${
+                  view === "week" ? "grid-cols-[72px_repeat(7,minmax(0,1fr))]" : "grid-cols-[72px_minmax(0,1fr)]"
+                }`}
+              >
+                <div />
+                {daysInView.map((day) => (
+                  <div
+                    key={`head-${ymd(day)}`}
+                    className="rounded-[8px] bg-[var(--altus-soft)] px-2 py-1 text-center text-xs font-bold text-[var(--altus-text)]"
+                  >
+                    {day.toLocaleDateString("en-US", {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </div>
+                ))}
+                {Array.from({ length: 9 }, (_, i) => 9 + i).map((hour) => (
+                  <div key={`row-${hour}`} className="contents">
+                    <div className="flex items-start justify-end pr-2 pt-1 text-[11px] font-semibold text-[var(--altus-text-secondary)]">
+                      {formatAmPmFromIso(
+                        // Fixed reference date; only hour label matters.
+                        `2026-01-01T${String(hour).padStart(2, "0")}:00:00-05:00`,
+                        ET,
+                      )}
+                    </div>
+                    {daysInView.map((day) => {
+                      const key = ymd(day);
+                      const hourAppts = appointments.filter((a) => {
+                        if (ymd(new Date(a.scheduledAt)) !== key) return false;
+                        const etHour = Number(
+                          new Intl.DateTimeFormat("en-US", {
+                            hour: "numeric",
+                            hour12: false,
+                            timeZone: ET,
+                          }).format(new Date(a.scheduledAt)),
+                        );
+                        return etHour === hour;
+                      });
+                      return (
+                        <div
+                          key={`${key}-${hour}`}
+                          className="min-h-[44px] rounded-[8px] border border-[var(--altus-border)] bg-white p-1"
+                        >
+                          {hourAppts.map((a) => (
+                            <Link
+                              key={a.id}
+                              href={`/app/leads/${a.leadId}`}
+                              className="mb-1 block truncate rounded bg-[var(--altus-soft)] px-1 py-0.5 text-[10px] font-semibold text-[var(--altus-text)]"
+                            >
+                              {formatAmPmFromIso(a.scheduledAt, ET)}{" "}
+                              {a.leadName || a.status}
+                            </Link>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
 
@@ -498,7 +577,7 @@ export function CalendarWorkspace() {
                   <Link href={`/app/leads/${a.leadId}`} className="font-semibold text-[var(--altus-blue)]">
                     {a.leadName || "Lead"}
                   </Link>{" "}
-                  · {new Date(a.scheduledAt).toLocaleString()}
+                  · {formatApptWhen(a.scheduledAt)} ET
                 </li>
               ))}
               {!upcoming.length ? (

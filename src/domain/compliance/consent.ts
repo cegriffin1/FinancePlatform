@@ -11,13 +11,19 @@ export const PUBLIC_CONSENT_VERSION_V1 = "altus-public-consent-v1";
 export const PUBLIC_CONSENT_TEXT_V1 =
   "I agree to be contacted by phone, email, or text about retirement planning options related to this assessment. Message/data rates may apply. I can opt out anytime. This is not an offer of insurance or securities.";
 
-/** v2.2 — education required; email/SMS/matching optional and separate. */
-export const HIGHWATER_PUBLIC_CONSENT_VERSION = "highwater-public-consent-v2.2";
+/**
+ * v3 — single required acknowledgment (privacy/terms + processing for
+ * assessment response / consultation / callback). Optional marketing remains off.
+ */
+export const HIGHWATER_PUBLIC_CONSENT_VERSION = "highwater-public-consent-v3";
 
-/** Required — educational disclaimer (not permission to market or match). */
+/** Required — concise privacy/terms + processing acknowledgment. */
 export const HIGHWATER_CONSENT_EDUCATION_TEXT =
-  "I understand that Highwater Capital provides independent financial education and optional advisor matching, and that this assessment and its results are educational information only — not individualized financial, tax, legal, or investment advice, and not an advisor–client relationship. Participation is voluntary.";
+  "I agree to the Privacy Policy and Terms of Use and authorize Highwater Capital to use my submitted information to process my assessment and respond to my requested consultation or callback.";
 
+/** @deprecated v2.2 education copy retained for historical evidence parsing. */
+export const HIGHWATER_CONSENT_EDUCATION_TEXT_V2_2 =
+  "I understand that Highwater Capital provides independent financial education and optional advisor matching, and that this assessment and its results are educational information only — not individualized financial, tax, legal, or investment advice, and not an advisor–client relationship. Participation is voluntary.";
 /**
  * Optional — phone contact for educational follow-up / callback handling.
  * Distinct from providing contact details solely to receive your summary.

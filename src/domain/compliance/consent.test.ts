@@ -15,15 +15,21 @@ import {
   serializeConsentEvidenceForStorage,
 } from "./consent";
 
-describe("Highwater consent v2.1", () => {
-  it("uses highwater-public-consent-v2.1", () => {
-    expect(PUBLIC_CONSENT_VERSION).toBe("highwater-public-consent-v2.1");
+describe("Highwater consent v3", () => {
+  it("uses highwater-public-consent-v3", () => {
+    expect(PUBLIC_CONSENT_VERSION).toBe("highwater-public-consent-v3");
     expect(HIGHWATER_PUBLIC_CONSENT_VERSION).toBe(PUBLIC_CONSENT_VERSION);
   });
 
-  it("keeps education, marketing, and matching as distinct texts", () => {
+  it("uses concise required acknowledgment and keeps marketing optional", () => {
     expect(HIGHWATER_CONSENT_EDUCATION_TEXT.toLowerCase()).toContain(
-      "educational information only",
+      "privacy policy",
+    );
+    expect(HIGHWATER_CONSENT_EDUCATION_TEXT.toLowerCase()).toContain(
+      "terms of use",
+    );
+    expect(HIGHWATER_CONSENT_EDUCATION_TEXT.toLowerCase()).toContain(
+      "consultation or callback",
     );
     expect(HIGHWATER_CONSENT_MARKETING_TEXT.toLowerCase()).toContain("optional");
     expect(HIGHWATER_CONSENT_MATCHING_SHARE_TEXT.toLowerCase()).toContain(
@@ -55,7 +61,7 @@ describe("Highwater consent v2.1", () => {
     });
     const raw = serializeConsentEvidenceForStorage(evidence);
     const parsed = parseConsentEvidenceFromStorage(raw);
-    expect(parsed?.version).toBe("highwater-public-consent-v2.1");
+    expect(parsed?.version).toBe("highwater-public-consent-v3");
     expect(parsed?.choices.educationAcknowledged).toBe(true);
     expect(parsed?.choices.marketingOptIn).toBe(false);
     expect(parsed?.choices.matchingShareOptIn).toBe(false);

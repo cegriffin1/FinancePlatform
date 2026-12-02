@@ -19,6 +19,7 @@ function formatWhen(iso?: string | null, timeZone?: string | null): string {
     return new Intl.DateTimeFormat("en-US", {
       dateStyle: "full",
       timeStyle: "short",
+      hour12: true,
       timeZone: timeZone || "America/New_York",
     }).format(new Date(iso));
   } catch {

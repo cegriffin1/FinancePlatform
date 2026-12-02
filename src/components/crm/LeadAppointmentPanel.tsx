@@ -1,6 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatAmPmFromIso } from "@/lib/datetime/formatAmPm";
+
+const ET = "America/New_York";
+
+function formatApptWhen(iso: string) {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      hour12: true,
+      timeZone: ET,
+    }).format(new Date(iso));
+  } catch {
+    return formatAmPmFromIso(iso, ET);
+  }
+}
 
 type Row = {
   id: string;
@@ -72,13 +88,12 @@ export function LeadAppointmentPanel(props: { leadId: string }) {
             className="border-b border-[var(--altus-border)] pb-3 text-sm last:border-0"
           >
             <p className="font-semibold text-[var(--altus-text)]">
-              {new Date(a.scheduledAt).toLocaleString()} · {a.status}
+              {formatApptWhen(a.scheduledAt)} ET · {a.status}
               {a.isPreferenceOnly ? " (preference only)" : ""}
             </p>
             <p className="text-xs text-[var(--altus-text-secondary)]">
               {a.durationMinutes ? `${a.durationMinutes} min · ` : ""}
-              {a.timeZone ? `${a.timeZone} · ` : ""}
-              {a.agentName}
+              Eastern Time (ET) · {a.agentName}
               {a.syncStatus ? ` · calendar sync: ${a.syncStatus}` : ""}
             </p>
             {a.notes ? (

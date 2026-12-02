@@ -14,7 +14,6 @@ import {
 } from "@/infrastructure/email/resendClient";
 import { buildAgentEmailContent } from "./agentEmailTemplates";
 import {
-  AGENT_EMAIL_EVENT_PRIORITY,
   ALTUS_ORG_ID,
   ALTUS_ORG_SLUG,
   DEFAULT_AGENT_RECIPIENTS,
@@ -206,17 +205,9 @@ async function shouldSuppressForDedupe(input: {
   eventType: AgentEmailEventType;
   recipientEmail: string;
 }): Promise<boolean> {
-  // Reminders / assignment / cancel / reschedule / tests are independent.
-  if (
-    input.eventType === "lead_assigned" ||
-    input.eventType === "appointment_rescheduled" ||
-    input.eventType === "appointment_cancelled" ||
-    input.eventType.startsWith("appointment_reminder") ||
-    input.eventType === "delivery_test"
-  ) {
-    return false;
-  }
-
+  // Only suppress identical event types for the same recipient/group.
+  // New-lead and appointment-confirmed must both send when a customer
+  // completes intake and then books in the same session.
   const supabase = createSupabaseServiceClient();
   const since = new Date(Date.now() - 15 * 60_000).toISOString();
   const { data } = await supabase
@@ -224,35 +215,11 @@ async function shouldSuppressForDedupe(input: {
     .select("id, event_type, status")
     .eq("dedupe_group", input.dedupeGroup)
     .eq("recipient_email", input.recipientEmail)
+    .eq("event_type", input.eventType)
     .gte("created_at", since)
     .in("status", ["queued", "sending", "sent", "delivered", "retrying"]);
 
-  const priority = AGENT_EMAIL_EVENT_PRIORITY[input.eventType] ?? 0;
-  for (const row of data ?? []) {
-    const other = String(row.event_type) as AgentEmailEventType;
-    const otherPriority = AGENT_EMAIL_EVENT_PRIORITY[other] ?? 0;
-    if (otherPriority >= priority) return true;
-  }
-
-  // Higher-priority event wins: suppress still-queued lower siblings.
-  const lowerIds = (data ?? [])
-    .filter((row) => {
-      const other = String(row.event_type) as AgentEmailEventType;
-      const otherPriority = AGENT_EMAIL_EVENT_PRIORITY[other] ?? 0;
-      return row.status === "queued" && otherPriority < priority;
-    })
-    .map((row) => row.id);
-  if (lowerIds.length) {
-    await supabase
-      .from("agent_notification_outbox")
-      .update({
-        status: "suppressed",
-        last_error: `Superseded by ${input.eventType}`,
-        updated_at: new Date().toISOString(),
-      })
-      .in("id", lowerIds);
-  }
-  return false;
+  return (data?.length ?? 0) > 0;
 }
 
 /**
