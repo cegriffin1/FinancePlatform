@@ -1,0 +1,15 @@
+{
+  "norge": {
+    "email": "norge@rhpinsurance.com",
+    "memberships": [
+      "altus"
+    ],
+    "scopes": [
+      {
+        "org": "altus",
+        "campaigns": null
+      }
+    ]
+  },
+  "alexCandidates": []
+}

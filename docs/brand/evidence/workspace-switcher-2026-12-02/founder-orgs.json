@@ -1,0 +1,22 @@
+{
+  "organizations": [
+    {
+      "id": "e8709777-2a2d-4306-b7bd-0444acc60cf8",
+      "slug": "rhp-insurance",
+      "name": "RHP Insurance",
+      "displayName": "RHP Insurance",
+      "memberId": "e5354784-ad3a-4ff8-ab05-ee3844b40299",
+      "active": false
+    },
+    {
+      "id": "8a052a6e-50f2-4392-b309-c774c92a1d9e",
+      "slug": "altus",
+      "name": "ALTUS",
+      "displayName": "Highwater Capital — ALTUS",
+      "memberId": "d521ae38-4381-424f-83a1-b57333e39850",
+      "active": true
+    }
+  ],
+  "activeOrganizationId": "8a052a6e-50f2-4392-b309-c774c92a1d9e",
+  "canViewAllOrganizations": true
+}

@@ -52,7 +52,10 @@ export function AppShell({
               <p className="text-xs uppercase tracking-[0.16em] text-[var(--ink-muted)]">
                 Workspace
               </p>
-              <p className="truncate text-sm text-[var(--ink)]">
+              <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                {orgName ?? "Your organization"}
+              </p>
+              <p className="truncate text-[11px] text-[var(--ink-muted)]">
                 {userLabel ?? "Signed out · configure Supabase to authenticate"}
               </p>
             </div>
