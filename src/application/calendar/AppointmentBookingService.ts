@@ -199,28 +199,28 @@ export async function hardBookConsultation(
       .eq("id", input.leadId)
       .eq("organization_id", input.organizationId);
 
-    await supabase
-      .from("crm_notes")
-      .insert({
+    try {
+      await supabase.from("crm_notes").insert({
         organization_id: input.organizationId,
         lead_id: input.leadId,
         body: `Confirmed consultation reserved for ${input.startsAtIso} (${input.durationMinutes} min) with ${agentName}.`,
         created_by: agentId,
-      })
-      .then(() => undefined)
-      .catch(() => undefined);
+      });
+    } catch {
+      // best-effort CRM note
+    }
 
-    await supabase
-      .from("activities")
-      .insert({
+    try {
+      await supabase.from("activities").insert({
         organization_id: input.organizationId,
         lead_id: input.leadId,
         type: "system",
         body: `Consultation appointment confirmed for ${input.startsAtIso} with ${agentName} (appointment ${appointmentId}).`,
         created_by: agentId,
-      })
-      .then(() => undefined)
-      .catch(() => undefined);
+      });
+    } catch {
+      // best-effort activity
+    }
   }
 
   // 2) External calendar (best-effort; pending_sync on failure)

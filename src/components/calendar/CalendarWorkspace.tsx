@@ -56,6 +56,7 @@ export function CalendarWorkspace() {
     Array<{ id: string; startsAt: string; endsAt: string; kind: string; label?: string | null }>
   >([]);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [blockForm, setBlockForm] = useState({
     startsAt: "",
@@ -319,6 +320,11 @@ export function CalendarWorkspace() {
       {error ? (
         <p className="rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {error}
+        </p>
+      ) : null}
+      {message ? (
+        <p className="rounded-[10px] border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          {message}
         </p>
       ) : null}
 
@@ -607,6 +613,7 @@ export function CalendarWorkspace() {
                   onClick={() => {
                     void (async () => {
                       setError(null);
+                      setMessage(null);
                       const res = await fetch("/api/calendar/consultation-agents", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
