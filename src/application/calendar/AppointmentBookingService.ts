@@ -199,7 +199,8 @@ export async function hardBookConsultation(
     await supabase
       .from("leads")
       .update({
-        status: "appointment_set",
+        // leads.status check constraint: new|qualified|working|converted|disqualified
+        status: "working",
         updated_at: new Date().toISOString(),
       })
       .eq("id", input.leadId)

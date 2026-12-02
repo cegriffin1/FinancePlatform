@@ -16,7 +16,10 @@ import {
 } from "@/lib/safeJsonBody";
 import { createSupabaseServiceClient } from "@/infrastructure/supabase/admin";
 import { enforcePublicConsumerLaunchGate } from "@/infrastructure/security/publicConsumerLaunchGate";
-import { hardBookConsultation } from "@/application/calendar/AppointmentBookingService";
+import {
+  cancelHardBookedAppointment,
+  hardBookConsultation,
+} from "@/application/calendar/AppointmentBookingService";
 import { getOrganizationAvailability } from "@/application/calendar/AvailabilityService";
 import { countConfirmedAgents } from "@/application/calendar/ConsultationAgentService";
 
@@ -73,6 +76,76 @@ export async function POST(request: Request) {
     }
 
     if (parsed.action === "cancel") {
+      // Confirmed hard-booked appointments first, then preference-only requests.
+      if (isSupabaseDataMode()) {
+        const supabase = createSupabaseServiceClient();
+        const { data: confirmed } = await supabase
+          .from("lead_appointments")
+          .select("id")
+          .eq("lead_id", parsed.leadId)
+          .eq("organization_id", session.organization_id)
+          .eq("status", "confirmed")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (confirmed?.id) {
+          const hardCancel = await cancelHardBookedAppointment({
+            organizationId: session.organization_id,
+            appointmentId: String(confirmed.id),
+            leadId: parsed.leadId,
+          });
+          if (!hardCancel.ok) {
+            return NextResponse.json(
+              {
+                error: hardCancel.error ?? "Unable to cancel appointment.",
+                code: "PERSISTENCE_ERROR",
+              },
+              { status: 503 },
+            );
+          }
+          return NextResponse.json({
+            ok: true,
+            status: "cancelled",
+            appointmentRequestId: confirmed.id,
+            appointmentId: confirmed.id,
+            confirmed: false,
+            message: "Confirmed appointment cancelled. The time slot is available again.",
+          });
+        }
+      } else {
+        const store = getSimStore();
+        const confirmed = store.appointments.find(
+          (a) =>
+            a.lead_id === parsed.leadId &&
+            a.organization_id === session.organization_id &&
+            a.status === "confirmed",
+        );
+        if (confirmed) {
+          const hardCancel = await cancelHardBookedAppointment({
+            organizationId: session.organization_id,
+            appointmentId: confirmed.id,
+            leadId: parsed.leadId,
+          });
+          if (!hardCancel.ok) {
+            return NextResponse.json(
+              {
+                error: hardCancel.error ?? "Unable to cancel appointment.",
+                code: "PERSISTENCE_ERROR",
+              },
+              { status: 503 },
+            );
+          }
+          return NextResponse.json({
+            ok: true,
+            status: "cancelled",
+            appointmentRequestId: confirmed.id,
+            appointmentId: confirmed.id,
+            confirmed: false,
+            message: "Confirmed appointment cancelled. The time slot is available again.",
+          });
+        }
+      }
+
       const cancelled = await cancelPreferredAppointmentRequest({
         leadId: parsed.leadId,
         organizationId: session.organization_id,
