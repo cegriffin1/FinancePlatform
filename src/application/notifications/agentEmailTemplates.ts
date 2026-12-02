@@ -56,9 +56,11 @@ export function buildAgentEmailContent(input: AgentEmailTemplateInput): {
   html: string;
   text: string;
 } {
-  const subject = input.isTest
-    ? `[TEST] ${AGENT_EMAIL_SUBJECTS[input.eventType]}`
-    : AGENT_EMAIL_SUBJECTS[input.eventType];
+  const baseSubject = AGENT_EMAIL_SUBJECTS[input.eventType];
+  const subject =
+    input.isTest && !baseSubject.startsWith("[TEST]")
+      ? `[TEST] ${baseSubject}`
+      : baseSubject;
   const cta = secureLeadUrl(input.leadId);
   const whenSubmitted = formatWhen(input.submittedAtIso, input.timeZone);
   const whenAppt = formatWhen(input.appointmentAtIso, input.timeZone);
