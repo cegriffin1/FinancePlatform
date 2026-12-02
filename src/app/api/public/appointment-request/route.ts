@@ -75,6 +75,24 @@ export async function POST(request: Request) {
       );
     }
 
+    const owned = await resolveAuthorizedSessionLead({
+      sessionId: session.id,
+      sessionLeadId: session.lead_id,
+      organizationId: session.organization_id,
+      clientLeadId: parsed.leadId,
+    });
+    if (!owned.ok) {
+      return NextResponse.json(
+        {
+          error: owned.error,
+          code: owned.code,
+          recovery: owned.recovery ?? "callback_or_retry_contact",
+        },
+        { status: owned.status },
+      );
+    }
+    const authorizedLeadId = owned.leadId;
+
     if (parsed.action === "cancel") {
       // Confirmed hard-booked appointments first, then preference-only requests.
       if (isSupabaseDataMode()) {
@@ -82,7 +100,7 @@ export async function POST(request: Request) {
         const { data: confirmed } = await supabase
           .from("lead_appointments")
           .select("id")
-          .eq("lead_id", parsed.leadId)
+          .eq("lead_id", authorizedLeadId)
           .eq("organization_id", session.organization_id)
           .eq("status", "confirmed")
           .order("created_at", { ascending: false })
@@ -92,7 +110,7 @@ export async function POST(request: Request) {
           const hardCancel = await cancelHardBookedAppointment({
             organizationId: session.organization_id,
             appointmentId: String(confirmed.id),
-            leadId: parsed.leadId,
+            leadId: authorizedLeadId,
           });
           if (!hardCancel.ok) {
             return NextResponse.json(
@@ -116,7 +134,7 @@ export async function POST(request: Request) {
         const store = getSimStore();
         const confirmed = store.appointments.find(
           (a) =>
-            a.lead_id === parsed.leadId &&
+            a.lead_id === authorizedLeadId &&
             a.organization_id === session.organization_id &&
             a.status === "confirmed",
         );
@@ -124,7 +142,7 @@ export async function POST(request: Request) {
           const hardCancel = await cancelHardBookedAppointment({
             organizationId: session.organization_id,
             appointmentId: confirmed.id,
-            leadId: parsed.leadId,
+            leadId: authorizedLeadId,
           });
           if (!hardCancel.ok) {
             return NextResponse.json(
@@ -147,7 +165,7 @@ export async function POST(request: Request) {
       }
 
       const cancelled = await cancelPreferredAppointmentRequest({
-        leadId: parsed.leadId,
+        leadId: authorizedLeadId,
         organizationId: session.organization_id,
       });
       if (!cancelled.ok) {
@@ -175,8 +193,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
-    // Resolve lead — must belong to this session/org
-    let lead = getSimStore().leads.find((l) => l.id === parsed.leadId) ?? null;
+    // Resolve lead — must belong to this authorized session/org
+    let lead = getSimStore().leads.find((l) => l.id === authorizedLeadId) ?? null;
 
     if (isSupabaseDataMode()) {
       const supabase = createSupabaseServiceClient();
@@ -186,34 +204,49 @@ export async function POST(request: Request) {
         .select(
           "id,organization_id,campaign_id,assessment_session_id,preferred_contact,first_name,last_name,email,phone,territory",
         )
-        .eq("id", parsed.leadId)
+        .eq("id", authorizedLeadId)
         .maybeSingle();
       if (leadLookupError) {
         return NextResponse.json(
-          { error: "Unable to resolve lead.", code: "PERSISTENCE_ERROR" },
+          {
+            error:
+              "We could not verify your assessment details. Please request a callback or try again.",
+            code: "PERSISTENCE_ERROR",
+            recovery: "callback_or_retry_contact",
+          },
           { status: 503 },
         );
       }
       if (!row?.id) {
         return NextResponse.json(
-          { error: "Lead not found.", code: "NOT_FOUND" },
+          {
+            error:
+              "We could not find your assessment contact details. Please re-enter your information or request a callback.",
+            code: "NOT_FOUND",
+            recovery: "callback_or_retry_contact",
+          },
           { status: 404 },
-        );
-      }
-      if (
-        row.assessment_session_id &&
-        row.assessment_session_id !== session.id
-      ) {
-        return NextResponse.json(
-          { error: "Lead does not belong to this session.", code: "FORBIDDEN" },
-          { status: 403 },
         );
       }
       if (row.organization_id !== session.organization_id) {
         return NextResponse.json(
-          { error: "Cross-organization request denied.", code: "FORBIDDEN" },
+          {
+            error:
+              "We could not verify this booking request. Please request a callback instead.",
+            code: "FORBIDDEN",
+            recovery: "callback",
+          },
           { status: 403 },
         );
+      }
+      // Backfill session binding when lead is session-owned but session.lead_id was unset.
+      if (!session.lead_id || session.lead_id !== row.id) {
+        try {
+          const durableBind = new DurableProspectService();
+          await durableBind.markCompleted(session, row.id as string);
+        } catch {
+          // Ownership already proven via assessment_session_id; binding is best-effort.
+        }
       }
       lead = {
         id: row.id as string,
@@ -235,14 +268,19 @@ export async function POST(request: Request) {
 
     if (!lead) {
       return NextResponse.json(
-        { error: "Lead not found.", code: "NOT_FOUND" },
+        {
+          error:
+            "We could not find your assessment contact details. Please re-enter your information or request a callback.",
+          code: "NOT_FOUND",
+          recovery: "callback_or_retry_contact",
+        },
         { status: 404 },
       );
     }
 
     if (parsed.action === "reschedule") {
       await cancelPreferredAppointmentRequest({
-        leadId: parsed.leadId,
+        leadId: authorizedLeadId,
         organizationId: session.organization_id,
       });
     }
@@ -262,7 +300,7 @@ export async function POST(request: Request) {
     ) {
       const booked = await hardBookConsultation({
         organizationId: session.organization_id,
-        leadId: parsed.leadId,
+        leadId: authorizedLeadId,
         startsAtIso: validated.value.preferredAtIso,
         durationMinutes: validated.value.durationMinutes,
         timeZone: validated.value.timeZone,
@@ -291,9 +329,11 @@ export async function POST(request: Request) {
       if (booked.code === "CONFLICT" || booked.code === "SLOT_UNAVAILABLE") {
         return NextResponse.json(
           {
-            error: booked.error,
+            error:
+              "That time is no longer available. Please choose another time, or request a callback instead.",
             code: booked.code,
             confirmed: false,
+            recovery: "pick_another_or_callback",
           },
           { status: 409 },
         );
@@ -342,5 +382,166 @@ export async function POST(request: Request) {
     if (limited) return limited as NextResponse;
     const message = error instanceof Error ? error.message : "Invalid request";
     return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
+
+type SessionLeadResolution =
+  | { ok: true; leadId: string }
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      error: string;
+      recovery?: string;
+    };
+
+/**
+ * Authoritative lead for booking/cancel is the one owned by the authorized
+ * assessment session — never an arbitrary client-supplied lead from another
+ * journey (e.g. email-duplicate reuse).
+ */
+async function resolveAuthorizedSessionLead(input: {
+  sessionId: string;
+  sessionLeadId: string | null;
+  organizationId: string;
+  clientLeadId: string;
+}): Promise<SessionLeadResolution> {
+  const friendlyMismatch =
+    "We could not match this booking to your current assessment. Please request a callback, or re-enter your contact details and try again.";
+
+  if (!isSupabaseDataMode()) {
+    if (input.sessionLeadId && input.sessionLeadId !== input.clientLeadId) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        error: friendlyMismatch,
+        recovery: "callback_or_retry_contact",
+      };
+    }
+    const sim = getSimStore().leads.find((l) => l.id === input.clientLeadId);
+    if (!sim) {
+      return {
+        ok: false,
+        status: 404,
+        code: "NOT_FOUND",
+        error:
+          "We could not find your assessment contact details. Please re-enter your information or request a callback.",
+        recovery: "callback_or_retry_contact",
+      };
+    }
+    return { ok: true, leadId: input.clientLeadId };
+  }
+
+  try {
+    const supabase = createSupabaseServiceClient();
+
+    // 1) Session.lead_id is authoritative when present.
+    if (input.sessionLeadId) {
+      if (input.sessionLeadId !== input.clientLeadId) {
+        return {
+          ok: false,
+          status: 403,
+          code: "FORBIDDEN",
+          error: friendlyMismatch,
+          recovery: "callback_or_retry_contact",
+        };
+      }
+      const { data } = await supabase
+        .from("leads")
+        .select("id, organization_id, assessment_session_id")
+        .eq("id", input.sessionLeadId)
+        .maybeSingle();
+      if (!data?.id || data.organization_id !== input.organizationId) {
+        return {
+          ok: false,
+          status: 403,
+          code: "FORBIDDEN",
+          error: friendlyMismatch,
+          recovery: "callback_or_retry_contact",
+        };
+      }
+      if (
+        data.assessment_session_id &&
+        data.assessment_session_id !== input.sessionId
+      ) {
+        return {
+          ok: false,
+          status: 403,
+          code: "FORBIDDEN",
+          error: friendlyMismatch,
+          recovery: "callback_or_retry_contact",
+        };
+      }
+      return { ok: true, leadId: data.id as string };
+    }
+
+    // 2) Lead bound by assessment_session_id for this session.
+    const { data: bySession } = await supabase
+      .from("leads")
+      .select("id, organization_id, assessment_session_id")
+      .eq("assessment_session_id", input.sessionId)
+      .eq("organization_id", input.organizationId)
+      .maybeSingle();
+    if (bySession?.id) {
+      if (bySession.id !== input.clientLeadId) {
+        return {
+          ok: false,
+          status: 403,
+          code: "FORBIDDEN",
+          error: friendlyMismatch,
+          recovery: "callback_or_retry_contact",
+        };
+      }
+      return { ok: true, leadId: bySession.id as string };
+    }
+
+    // 3) Client lead must already be owned by this session (or unbound legacy).
+    const { data: clientLead } = await supabase
+      .from("leads")
+      .select("id, organization_id, assessment_session_id")
+      .eq("id", input.clientLeadId)
+      .maybeSingle();
+    if (!clientLead?.id) {
+      return {
+        ok: false,
+        status: 404,
+        code: "NOT_FOUND",
+        error:
+          "We could not find your assessment contact details. Please re-enter your information or request a callback.",
+        recovery: "callback_or_retry_contact",
+      };
+    }
+    if (clientLead.organization_id !== input.organizationId) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        error: friendlyMismatch,
+        recovery: "callback",
+      };
+    }
+    if (
+      clientLead.assessment_session_id &&
+      clientLead.assessment_session_id !== input.sessionId
+    ) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        error: friendlyMismatch,
+        recovery: "callback_or_retry_contact",
+      };
+    }
+    return { ok: true, leadId: clientLead.id as string };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      code: "PERSISTENCE_ERROR",
+      error:
+        "We could not verify your assessment details right now. Please request a callback or try again shortly.",
+      recovery: "callback_or_retry_contact",
+    };
   }
 }

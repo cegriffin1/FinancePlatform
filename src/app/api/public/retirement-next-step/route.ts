@@ -67,8 +67,10 @@ export async function POST(request: Request) {
     if (session.lead_id && session.lead_id !== parsed.leadId) {
       return NextResponse.json(
         {
-          error: "Lead does not belong to this session.",
+          error:
+            "We could not match this request to your current assessment. Please request a callback or re-enter your contact details.",
           code: "FORBIDDEN",
+          recovery: "callback_or_retry_contact",
         },
         { status: 403 },
       );

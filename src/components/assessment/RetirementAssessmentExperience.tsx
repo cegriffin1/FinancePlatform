@@ -1762,6 +1762,7 @@ function ConsultationSchedulerStep(props: {
   const [selectedTime, setSelectedTime] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bookingNeedsRecovery, setBookingNeedsRecovery] = useState(false);
 
   const dates = useMemo(
     () => [...new Set(slots.map((s) => s.date))].sort(),
@@ -1861,6 +1862,7 @@ function ConsultationSchedulerStep(props: {
     }
     setBusy(true);
     setError(null);
+    setBookingNeedsRecovery(false);
     try {
       // Re-fetch slots to revalidate availability before confirm.
       const refresh = await fetch(
@@ -1901,7 +1903,37 @@ function ConsultationSchedulerStep(props: {
         }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Unable to book");
+      if (!res.ok) {
+        const code = typeof json.code === "string" ? json.code : "";
+        if (
+          code === "FORBIDDEN" ||
+          code === "SESSION_INVALID" ||
+          code === "SESSION_MISMATCH" ||
+          code === "NOT_FOUND"
+        ) {
+          setError(
+            typeof json.error === "string" && json.error.length > 0
+              ? json.error
+              : "We could not match this booking to your current assessment. Please request a callback, or continue with educational resources.",
+          );
+          setBookingNeedsRecovery(true);
+          return;
+        }
+        if (code === "CONFLICT" || code === "SLOT_UNAVAILABLE") {
+          setError(
+            "That time is no longer available. Please choose another time, or request a callback.",
+          );
+          applyLoadedSlots(
+            Array.isArray(refreshJson.slots) ? refreshJson.slots : [],
+          );
+          return;
+        }
+        throw new Error(
+          typeof json.error === "string"
+            ? json.error
+            : "Unable to confirm that appointment right now.",
+        );
+      }
       props.onBooked({
         icsPath: typeof json.icsPath === "string" ? json.icsPath : null,
         label: slot.label,
@@ -1911,7 +1943,12 @@ function ConsultationSchedulerStep(props: {
           "Consultation preference saved. Your agent will confirm final details.",
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to book");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to confirm that appointment right now. You can request a callback instead.",
+      );
+      setBookingNeedsRecovery(true);
     } finally {
       setBusy(false);
     }
@@ -2097,6 +2134,40 @@ function ConsultationSchedulerStep(props: {
         <p className="mt-3 text-sm text-red-700" role="alert">
           {error}
         </p>
+      ) : null}
+
+      {bookingNeedsRecovery && !props.illustrativeOnly ? (
+        <div className="mt-4 rounded-[12px] border border-[var(--altus-border)] bg-[var(--altus-soft)] p-4">
+          <p className="text-sm font-semibold text-[var(--altus-text)]">
+            Need help finishing?
+          </p>
+          <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
+            Your assessment answers are saved. Request a callback and an agent
+            will follow up — this does not reserve a calendar time.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {props.onSelectCallback ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={props.onSelectCallback}
+                className="min-h-11 rounded-md bg-[var(--altus-blue)] px-4 text-sm font-semibold text-white"
+              >
+                Request a callback instead
+              </button>
+            ) : null}
+            {props.onSelectResources ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void props.onSelectResources?.()}
+                className="min-h-11 rounded-md border border-[var(--altus-border)] bg-white px-4 text-sm font-semibold"
+              >
+                Educational resources only
+              </button>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
       <div className="mt-6 flex flex-wrap gap-3">

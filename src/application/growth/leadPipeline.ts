@@ -513,11 +513,15 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     );
   }
 
-  // Idempotency: session already produced a lead
+  // Idempotency: session already produced a lead (sim or durable).
+  // Never reuse a lead owned by a different assessment session — that breaks Q25
+  // booking with "Lead does not belong to this session."
   if (session?.lead_id) {
-    const existing =
-      store.leads.find((l) => l.id === session!.lead_id) ??
-      null;
+    const existing = await loadSessionOwnedLead({
+      leadId: session.lead_id,
+      sessionId: session.id,
+      campaignId: campaign.id,
+    });
     if (existing) {
       return {
         lead: existing,
@@ -529,41 +533,67 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
       };
     }
   }
+
   const mergedAnswers = {
     ...(session?.answers ?? {}),
     ...input.answers,
   };
 
-  // Durable duplicate: same email + org (never log the email).
-  if (isSupabaseDataMode()) {
-    const orgIdForDup =
-      (campaign as { organization_id?: string }).organization_id ??
-      session?.organization_id ??
-      null;
-    if (orgIdForDup) {
-      try {
-        const { createSupabaseServiceClient } = await import(
-          "@/infrastructure/supabase/admin"
-        );
-        const supabase = createSupabaseServiceClient();
+  // Session-scoped durable idempotency (retry / double-submit / refresh).
+  if (isSupabaseDataMode() && session?.id) {
+    try {
+      const { createSupabaseServiceClient } = await import(
+        "@/infrastructure/supabase/admin"
+      );
+      const supabase = createSupabaseServiceClient();
+      const { data: bySession } = await supabase
+        .from("leads")
+        .select(
+          "id, organization_id, campaign_id, assessment_answers, assessment_session_id, email, first_name, last_name, phone, preferred_contact, territory, status",
+        )
+        .eq("assessment_session_id", session.id)
+        .maybeSingle();
+      if (bySession?.id) {
+        try {
+          await durable.markCompleted(session, bySession.id as string);
+        } catch {
+          // Binding is best-effort; lead remains session-owned.
+        }
+        const existingLead = rowToSessionLead(bySession, campaign.id);
+        return {
+          lead: existingLead,
+          duplicate: true as const,
+          consumerProfile: new RetirementAssessmentEngine(
+            existingLead.assessment_answers?.assessment_definition_id ??
+              existingLead.assessment_answers?.quiz_version,
+          ).consumerProfile(existingLead.assessment_answers ?? {}),
+        };
+      }
+
+      // Same email + org may exist from a prior journey. Only reuse when that
+      // lead is already bound to THIS authorized session. Otherwise create a
+      // new session-scoped lead so booking ownership stays correct.
+      const orgIdForDup =
+        (campaign as { organization_id?: string }).organization_id ??
+        session.organization_id ??
+        null;
+      if (orgIdForDup) {
         const { data: dup } = await supabase
           .from("leads")
-          .select("id, organization_id, campaign_id, assessment_answers")
+          .select(
+            "id, organization_id, campaign_id, assessment_answers, assessment_session_id, email, first_name, last_name, phone, preferred_contact, territory, status",
+          )
           .eq("organization_id", orgIdForDup)
           .eq("email", input.contact.email.toLowerCase())
-          .order("created_at", { ascending: false })
-          .limit(1)
+          .eq("assessment_session_id", session.id)
           .maybeSingle();
         if (dup?.id) {
-          const existingLead = {
-            id: dup.id as string,
-            organization_id: dup.organization_id as string,
-            campaign_id: (dup.campaign_id as string) ?? campaign.id,
-            assessment_answers:
-              (dup.assessment_answers as Record<string, string>) ??
-              mergedAnswers,
-            email: input.contact.email,
-          } as SimLead;
+          try {
+            await durable.markCompleted(session, dup.id as string);
+          } catch {
+            // best-effort
+          }
+          const existingLead = rowToSessionLead(dup, campaign.id);
           return {
             lead: existingLead,
             duplicate: true as const,
@@ -573,9 +603,9 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
             ).consumerProfile(existingLead.assessment_answers ?? {}),
           };
         }
-      } catch {
-        // Continue — duplicate check is best-effort
       }
+    } catch {
+      // Continue — durable lookup is best-effort before insert path
     }
   }
 
@@ -656,19 +686,23 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     })),
   );
 
+  // Same email+campaign is only a duplicate when THIS authorized session already
+  // owns that lead. Reusing another journey's lead breaks Q25 session ownership.
   if (identity.result === "DUPLICATE_SUBMISSION" && identity.matched_lead_id) {
-    const existing = store.leads.find((l) => l.id === identity.matched_lead_id)!;
-    appendEvent(existing.id, campaign.id, existing.organization_id, "campaign_touch", {
-      mode: "duplicate_submission",
-    });
-    return {
-      lead: existing,
-      duplicate: true as const,
-      consumerProfile: new RetirementAssessmentEngine(
-        existing.assessment_answers.assessment_definition_id ??
-          existing.assessment_template_version,
-      ).consumerProfile(existing.assessment_answers),
-    };
+    const existing = store.leads.find((l) => l.id === identity.matched_lead_id);
+    if (existing && session?.lead_id === existing.id) {
+      appendEvent(existing.id, campaign.id, existing.organization_id, "campaign_touch", {
+        mode: "duplicate_submission",
+      });
+      return {
+        lead: existing,
+        duplicate: true as const,
+        consumerProfile: new RetirementAssessmentEngine(
+          existing.assessment_answers.assessment_definition_id ??
+            existing.assessment_template_version,
+        ).consumerProfile(existing.assessment_answers),
+      };
+    }
   }
 
   const now = new Date().toISOString();
@@ -1208,6 +1242,74 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
         lead.assessment_answers.quiz_version,
     ).consumerProfile(lead.assessment_answers),
   };
+}
+
+function rowToSessionLead(
+  row: {
+    id: string;
+    organization_id: string;
+    campaign_id?: string | null;
+    assessment_answers?: Record<string, string> | null;
+    email?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
+    phone?: string | null;
+    preferred_contact?: string | null;
+    territory?: string | null;
+    status?: string | null;
+  },
+  fallbackCampaignId: string,
+): SimLead {
+  return {
+    id: row.id,
+    organization_id: row.organization_id,
+    assigned_organization_id: row.organization_id,
+    campaign_id: (row.campaign_id as string) ?? fallbackCampaignId,
+    assessment_answers:
+      (row.assessment_answers as Record<string, string>) ?? {},
+    email: (row.email as string) ?? "",
+    first_name: (row.first_name as string) ?? "",
+    last_name: (row.last_name as string) ?? "",
+    phone: (row.phone as string) ?? "",
+    preferred_contact: (row.preferred_contact as string) ?? "Phone",
+    state: (row.territory as string) ?? "",
+    status: (row.status as SimLead["status"]) ?? "new",
+  } as SimLead;
+}
+
+async function loadSessionOwnedLead(input: {
+  leadId: string;
+  sessionId: string;
+  campaignId: string;
+}): Promise<SimLead | null> {
+  const store = getSimStore();
+  const fromSim = store.leads.find((l) => l.id === input.leadId) ?? null;
+  if (fromSim) return fromSim;
+  if (!isSupabaseDataMode()) return null;
+  try {
+    const { createSupabaseServiceClient } = await import(
+      "@/infrastructure/supabase/admin"
+    );
+    const supabase = createSupabaseServiceClient();
+    const { data } = await supabase
+      .from("leads")
+      .select(
+        "id, organization_id, campaign_id, assessment_answers, assessment_session_id, email, first_name, last_name, phone, preferred_contact, territory, status",
+      )
+      .eq("id", input.leadId)
+      .maybeSingle();
+    if (!data?.id) return null;
+    // Refuse leads bound to a different assessment session.
+    if (
+      data.assessment_session_id &&
+      data.assessment_session_id !== input.sessionId
+    ) {
+      return null;
+    }
+    return rowToSessionLead(data, input.campaignId);
+  } catch {
+    return null;
+  }
 }
 
 export async function generateTestLead(campaignId: string) {
