@@ -51,24 +51,80 @@ export async function POST(request: Request) {
 
   await ensureDefaultAgentNotificationPreferences();
 
-  const syntheticLeadId = randomUUID();
-  const enqueue = await enqueueAgentEmailNotification({
-    eventType: "delivery_test",
-    organizationId: ALTUS_ORG_ID,
-    campaignId: HIGHWATER_RETIREMENT_CAMPAIGN_ID,
-    campaignSlug: HIGHWATER_RETIREMENT_CAMPAIGN_SLUG,
-    campaignName: "Direct Retirement Assessment",
-    leadId: syntheticLeadId,
-    appointmentStatus: "test_only",
-    submittedAtIso: new Date().toISOString(),
-    assignedAgentName: "Delivery test",
-    dedupeGroup: `delivery_test:${syntheticLeadId}`,
-    isTest: true,
-    forceSend: true,
-  });
+  const body = await request.json().catch(() => ({} as Record<string, unknown>));
+  const sweep = body?.sweep === true;
 
+  const syntheticLeadId = randomUUID();
+  const enqueueResults: Record<string, unknown> = {};
+
+  if (sweep) {
+    const dedupeGroup = `${ALTUS_ORG_ID}:${syntheticLeadId}`;
+    // Lower-priority first, then confirmed — should suppress sibling new_lead.
+    enqueueResults.new_lead = await enqueueAgentEmailNotification({
+      eventType: "new_lead",
+      organizationId: ALTUS_ORG_ID,
+      campaignId: HIGHWATER_RETIREMENT_CAMPAIGN_ID,
+      campaignSlug: HIGHWATER_RETIREMENT_CAMPAIGN_SLUG,
+      campaignName: "Direct Retirement Assessment",
+      leadId: syntheticLeadId,
+      appointmentStatus: "none",
+      submittedAtIso: new Date().toISOString(),
+      assignedAgentName: "Delivery test",
+      dedupeGroup,
+      isTest: true,
+      forceSend: true,
+    });
+    enqueueResults.appointment_confirmed = await enqueueAgentEmailNotification({
+      eventType: "appointment_confirmed",
+      organizationId: ALTUS_ORG_ID,
+      campaignId: HIGHWATER_RETIREMENT_CAMPAIGN_ID,
+      campaignSlug: HIGHWATER_RETIREMENT_CAMPAIGN_SLUG,
+      campaignName: "Direct Retirement Assessment",
+      leadId: syntheticLeadId,
+      appointmentId: randomUUID(),
+      appointmentStatus: "confirmed",
+      appointmentAtIso: new Date(Date.now() + 86400000).toISOString(),
+      timeZone: "America/New_York",
+      submittedAtIso: new Date().toISOString(),
+      assignedAgentName: "Alex",
+      dedupeGroup,
+      isTest: true,
+      forceSend: true,
+    });
+    enqueueResults.callback_requested = await enqueueAgentEmailNotification({
+      eventType: "callback_requested",
+      organizationId: ALTUS_ORG_ID,
+      campaignId: HIGHWATER_RETIREMENT_CAMPAIGN_ID,
+      campaignSlug: HIGHWATER_RETIREMENT_CAMPAIGN_SLUG,
+      campaignName: "Direct Retirement Assessment",
+      leadId: randomUUID(),
+      appointmentStatus: "callback_requested",
+      submittedAtIso: new Date().toISOString(),
+      assignedAgentName: "Norge",
+      dedupeGroup: `callback-test:${randomUUID()}`,
+      isTest: true,
+      forceSend: true,
+    });
+  } else {
+    enqueueResults.delivery_test = await enqueueAgentEmailNotification({
+      eventType: "delivery_test",
+      organizationId: ALTUS_ORG_ID,
+      campaignId: HIGHWATER_RETIREMENT_CAMPAIGN_ID,
+      campaignSlug: HIGHWATER_RETIREMENT_CAMPAIGN_SLUG,
+      campaignName: "Direct Retirement Assessment",
+      leadId: syntheticLeadId,
+      appointmentStatus: "test_only",
+      submittedAtIso: new Date().toISOString(),
+      assignedAgentName: "Delivery test",
+      dedupeGroup: `delivery_test:${syntheticLeadId}`,
+      isTest: true,
+      forceSend: true,
+    });
+  }
+
+  const enqueue = enqueueResults;
   const processed = await processAgentEmailOutbox({
-    limit: 10,
+    limit: 20,
     forceSend: true,
   });
 
@@ -89,12 +145,16 @@ export async function POST(request: Request) {
   }
 
   const supabase = createSupabaseServiceClient();
+  const sinceIso = new Date(Date.now() - 5 * 60_000).toISOString();
   const { data: rows } = await supabase
     .from("agent_notification_outbox")
     .select(
-      "id, recipient_email, status, provider, provider_message_id, last_error, sent_at, subject",
+      "id, recipient_email, status, provider, provider_message_id, last_error, sent_at, subject, event_type, lead_id",
     )
-    .eq("lead_id", syntheticLeadId)
+    .gte("created_at", sinceIso)
+    .in("event_type", sweep
+      ? ["new_lead", "appointment_confirmed", "callback_requested"]
+      : ["delivery_test"])
     .order("created_at", { ascending: true });
 
   const statuses = (rows ?? []).map((row) => ({
@@ -116,6 +176,7 @@ export async function POST(request: Request) {
     sender: agentEmailFromAddress(),
     notificationsEnabled: agentEmailNotificationsEnabled(),
     resendConfigured: resendConfigured(),
+    sweep,
     enqueue,
     processed,
     refreshed,

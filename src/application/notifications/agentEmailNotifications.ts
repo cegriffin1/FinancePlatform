@@ -472,9 +472,32 @@ export async function processAgentEmailOutbox(options?: {
             last_error: null,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", row.id);
+          .eq("id", row.id)
+          .eq("status", "sending");
         result.sent += 1;
         continue;
+      }
+
+      // Concurrent flush can hit Resend idempotency; if a sibling already stored
+      // a provider id, treat this as accepted rather than a hard failure.
+      if (/idempotency/i.test(send.error || "")) {
+        const { data: existing } = await supabase
+          .from("agent_notification_outbox")
+          .select("provider_message_id, status")
+          .eq("id", row.id)
+          .maybeSingle();
+        if (existing?.provider_message_id) {
+          await supabase
+            .from("agent_notification_outbox")
+            .update({
+              status: "sent",
+              last_error: null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", row.id);
+          result.sent += 1;
+          continue;
+        }
       }
 
       const attempts = Number(row.attempt_count ?? 0) + 1;
@@ -491,7 +514,8 @@ export async function processAgentEmailOutbox(options?: {
           ).toISOString(),
           updated_at: new Date().toISOString(),
         })
-        .eq("id", row.id);
+        .eq("id", row.id)
+        .eq("status", "sending");
       result.failed += 1;
     }
   } catch (e) {
@@ -527,10 +551,19 @@ export async function refreshAgentEmailDeliveryStatuses(limit = 20): Promise<num
     if (!status.ok || !status.lastEvent) continue;
     const event = status.lastEvent.toLowerCase();
     let next: string | null = null;
-    if (event === "delivered") next = "delivered";
+    if (event === "delivered" || event === "opened" || event === "clicked") {
+      next = "delivered";
+    }
     if (event === "bounced" || event === "failed" || event === "complained") {
       next = event === "bounced" ? "bounced" : "failed";
     }
+    await supabase.from("agent_notification_delivery_events").insert({
+      outbox_id: row.id,
+      provider: "resend",
+      provider_event_id: id,
+      event_type: event,
+      payload: status.raw ?? {},
+    });
     if (!next) continue;
     await supabase
       .from("agent_notification_outbox")
@@ -541,13 +574,6 @@ export async function refreshAgentEmailDeliveryStatuses(limit = 20): Promise<num
         updated_at: new Date().toISOString(),
       })
       .eq("id", row.id);
-    await supabase.from("agent_notification_delivery_events").insert({
-      outbox_id: row.id,
-      provider: "resend",
-      provider_event_id: id,
-      event_type: event,
-      payload: status.raw ?? {},
-    });
     updated += 1;
   }
   return updated;
