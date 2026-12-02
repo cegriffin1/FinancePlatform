@@ -9,7 +9,7 @@
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Homepage CTA changes | PASS (local) | Screenshots ready; **production still shows old CTAs until UI deploy** |
+| Homepage CTA changes | PASS (local) | Approved copy **Start Your Retirement Planning**; screenshots refreshed; **production still shows old CTAs until UI deploy** |
 | Customer calendar AM/PM | PASS (code) | Q25 uses `formatAmPmFromHmm`; monthly calendar UI |
 | Internal calendar AM/PM | PASS (code) | Calendar + CRM appointment panel + email templates hour12 |
 | 9:00 AM–5:00 PM scheduling | PASS (existing + UI) | Engine defaults Mon–Fri 09:00–17:00 ET; day/week grid filters overnight |

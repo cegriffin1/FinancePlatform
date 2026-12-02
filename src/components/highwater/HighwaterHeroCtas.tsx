@@ -32,8 +32,8 @@ export function HighwaterHeroCtas() {
         onClick={scrollToQuiz}
       >
         {liveIntake || visible
-          ? "Start Your Retirement Training"
-          : "Learn About Retirement Training"}
+          ? "Start Your Retirement Planning"
+          : "Learn About Retirement Planning"}
       </a>
     </div>
   );

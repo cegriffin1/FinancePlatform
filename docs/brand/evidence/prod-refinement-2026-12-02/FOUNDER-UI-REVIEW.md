@@ -11,7 +11,8 @@
 
 ## Hero CTA verification (local build)
 
-- Primary CTA reads **Start Your Retirement Training**
+- Primary CTA reads **Start Your Retirement Planning**
+- Do not use Training / Free Retirement Assessment / Planning Now variants
 - Secondary **Explore Retirement Resources** removed from hero
 - CTA remains `#retirement-quiz` (embedded assessment)
 - Disclaimer preserved in hero

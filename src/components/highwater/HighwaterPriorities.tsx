@@ -167,7 +167,7 @@ export function HighwaterPriorities() {
                     href="#retirement-quiz"
                     className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[var(--hw-navy)] underline underline-offset-2 hover:text-[var(--hw-gold-accessible)]"
                   >
-                    Start the free assessment
+                    Start Your Retirement Planning
                   </a>
                 ) : null}
               </div>

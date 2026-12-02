@@ -30,11 +30,9 @@ export function HighwaterFinalCta() {
         </p>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <a href="#retirement-quiz" className={hwLinkButtonClass("on-dark")}>
-            {liveIntake
-              ? "Start Your Retirement Training"
-              : visible
-                ? "Explore the Free Assessment"
-                : "Learn About the Free Assessment"}
+            {liveIntake || visible
+              ? "Start Your Retirement Planning"
+              : "Learn About Retirement Planning"}
           </a>
           <Link
             href="/resources"
