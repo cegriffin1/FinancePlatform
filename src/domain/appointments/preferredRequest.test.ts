@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APPOINTMENT_REQUEST_STATUS,
+  localDateTimeToIso,
   validateAppointmentPreference,
 } from "./preferredRequest";
 
@@ -60,5 +61,13 @@ describe("preferred appointment request validation", () => {
       future,
     );
     expect(result.ok).toBe(false);
+  });
+
+  it("floors localDateTimeToIso to the start of the matched local minute", () => {
+    const iso = localDateTimeToIso("2026-12-04", "09:00", "America/New_York");
+    expect(iso).toBeTruthy();
+    expect(iso!.endsWith(":00.000Z")).toBe(true);
+    // America/New_York is UTC-5 in December → 09:00 ET = 14:00Z
+    expect(iso).toBe("2026-12-04T14:00:00.000Z");
   });
 });

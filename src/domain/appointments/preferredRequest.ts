@@ -143,7 +143,9 @@ export function localDateTimeToIso(
       if (!parts) return null;
       const key = wallKey(parts.y, parts.m, parts.d, parts.hh, parts.mm);
       if (key === targetKey) {
-        return new Date(mid).toISOString();
+        // Floor to the first millisecond of this local wall-clock minute.
+        // Binary search can land mid-minute; unfloored ISO breaks slot equality.
+        return new Date(floorToLocalMinuteStart(mid, timeZone, targetKey)).toISOString();
       }
       if (key < targetKey) lo = mid + 60_000;
       else hi = mid - 60_000;
@@ -157,7 +159,7 @@ export function localDateTimeToIso(
       const parts = zonedParts(new Date(t), timeZone);
       if (!parts) continue;
       if (wallKey(parts.y, parts.m, parts.d, parts.hh, parts.mm) === targetKey) {
-        return new Date(t).toISOString();
+        return new Date(floorToLocalMinuteStart(t, timeZone, targetKey)).toISOString();
       }
     }
     return null;
@@ -168,6 +170,44 @@ export function localDateTimeToIso(
 
 function wallKey(y: number, m: number, d: number, hh: number, mm: number) {
   return y * 1e8 + m * 1e6 + d * 1e4 + hh * 100 + mm;
+}
+
+/**
+ * Return the earliest UTC ms that still maps to the matched local wall minute.
+ * Prefer subtracting local seconds; binary-search fallback for DST edges.
+ */
+function floorToLocalMinuteStart(
+  ms: number,
+  timeZone: string,
+  targetKey: number,
+): number {
+  const withSec = zonedPartsWithSeconds(new Date(ms), timeZone);
+  if (withSec) {
+    const candidate = ms - withSec.ss * 1000 - (ms % 1000);
+    const parts = zonedParts(new Date(candidate), timeZone);
+    if (
+      parts &&
+      wallKey(parts.y, parts.m, parts.d, parts.hh, parts.mm) === targetKey
+    ) {
+      return candidate;
+    }
+  }
+
+  let lo = ms - 60_000;
+  let hi = ms;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const parts = zonedParts(new Date(mid), timeZone);
+    if (
+      parts &&
+      wallKey(parts.y, parts.m, parts.d, parts.hh, parts.mm) === targetKey
+    ) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return lo;
 }
 
 function zonedParts(date: Date, timeZone: string) {
@@ -193,6 +233,29 @@ function zonedParts(date: Date, timeZone: string) {
     // Some engines emit 24:00 for midnight — normalize.
     if (hh === 24) hh = 0;
     return { y, m, d, hh, mm };
+  } catch {
+    return null;
+  }
+}
+
+function zonedPartsWithSeconds(date: Date, timeZone: string) {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    const parts = fmt.formatToParts(date);
+    const get = (type: string) =>
+      Number(parts.find((p) => p.type === type)?.value ?? NaN);
+    const ss = get("second");
+    if (Number.isNaN(ss)) return null;
+    return { ss };
   } catch {
     return null;
   }

@@ -1764,13 +1764,26 @@ function ConsultationSchedulerStep(props: {
   const [error, setError] = useState<string | null>(null);
 
   const dates = useMemo(
-    () => [...new Set(slots.map((s) => s.date))],
+    () => [...new Set(slots.map((s) => s.date))].sort(),
     [slots],
   );
   const timesForDate = useMemo(
     () => slots.filter((s) => s.date === selectedDate),
     [slots, selectedDate],
   );
+  const nextAvailableDate = useMemo(() => {
+    if (!selectedDate) return dates[0] ?? null;
+    return dates.find((d) => d > selectedDate) ?? null;
+  }, [dates, selectedDate]);
+
+  function applyLoadedSlots(
+    nextSlots: Array<{ date: string; time: string; timeZone: string; label: string }>,
+  ) {
+    setSlots(nextSlots);
+    setSelectedTime("");
+    const firstDate = [...new Set(nextSlots.map((s) => s.date))].sort()[0] ?? "";
+    setSelectedDate(firstDate);
+  }
 
   function buildIllustrativeSlots(nextDuration: 30 | 60, zone: string) {
     const out: Array<{ date: string; time: string; timeZone: string; label: string }> =
@@ -1798,10 +1811,7 @@ function ConsultationSchedulerStep(props: {
     setError(null);
     try {
       if (props.illustrativeOnly) {
-        const nextSlots = buildIllustrativeSlots(nextDuration, zone);
-        setSlots(nextSlots);
-        setSelectedDate("");
-        setSelectedTime("");
+        applyLoadedSlots(buildIllustrativeSlots(nextDuration, zone));
         return;
       }
       const res = await fetch(
@@ -1810,17 +1820,17 @@ function ConsultationSchedulerStep(props: {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Unable to load times");
       const nextSlots = Array.isArray(json.slots) ? json.slots : [];
-      setSlots(nextSlots);
-      setSelectedDate("");
-      setSelectedTime("");
+      applyLoadedSlots(nextSlots);
       if (nextSlots.length === 0) {
         setError(
-          "No eligible consultation times are currently available. You can submit a preference request or continue with education only.",
+          "No times available in this period. Request a callback or submit a preference below.",
         );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load times");
       setSlots([]);
+      setSelectedDate("");
+      setSelectedTime("");
     } finally {
       setBusy(false);
     }
@@ -1867,8 +1877,9 @@ function ConsultationSchedulerStep(props: {
       );
       if (!stillOpen) {
         setError("That slot was just taken. Please select another time.");
-        setSlots(Array.isArray(refreshJson.slots) ? refreshJson.slots : []);
-        setSelectedTime("");
+        applyLoadedSlots(
+          Array.isArray(refreshJson.slots) ? refreshJson.slots : [],
+        );
         return;
       }
 
@@ -1977,39 +1988,88 @@ function ConsultationSchedulerStep(props: {
         </select>
       </label>
 
-      <label className="mt-4 block space-y-1 text-sm font-semibold">
-        Consultation date
-        <input
-          type="date"
-          className="min-h-11 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2 text-sm font-normal"
-          value={selectedDate}
-          min={dates[0]}
-          max={dates[dates.length - 1]}
-          list="available-consultation-dates"
-          onChange={(e) => {
-            setSelectedDate(e.target.value);
-            setSelectedTime("");
-          }}
-          required
-        />
-        <datalist id="available-consultation-dates">
-          {dates.map((d) => (
-            <option key={d} value={d} />
-          ))}
-        </datalist>
-      </label>
+      <fieldset className="mt-4">
+        <legend className="text-sm font-semibold">Consultation date</legend>
+        {dates.length === 0 ? (
+          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+            {busy
+              ? "Loading available dates…"
+              : "No times available in this period."}
+          </p>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {dates.map((d) => {
+              const selected = selectedDate === d;
+              const label = new Date(`${d}T12:00:00`).toLocaleDateString(
+                "en-US",
+                {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                },
+              );
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDate(d);
+                    setSelectedTime("");
+                    setError(null);
+                  }}
+                  className={`min-h-11 rounded-[10px] border px-3 py-2 text-sm font-semibold ${
+                    selected
+                      ? "border-[var(--altus-blue)] bg-[var(--altus-soft)] text-[var(--altus-blue)]"
+                      : "border-[var(--altus-border)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
 
       <fieldset className="mt-4">
         <legend className="text-sm font-semibold">Available times</legend>
         {!selectedDate ? (
           <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
-            Choose a date to see open times.
+            {dates.length === 0
+              ? "No bookable appointments are published for this period."
+              : "Choose a date to see open times."}
           </p>
         ) : timesForDate.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
-            No open times on this date. Pick another date or use a preference
-            request below.
-          </p>
+          <div className="mt-2 space-y-3 text-sm text-[var(--altus-text-secondary)]">
+            <p>No open times on this date.</p>
+            {nextAvailableDate ? (
+              <button
+                type="button"
+                className="min-h-11 rounded-md border border-[var(--altus-border)] bg-white px-4 text-sm font-semibold text-[var(--altus-text)]"
+                onClick={() => {
+                  setSelectedDate(nextAvailableDate);
+                  setSelectedTime("");
+                  setError(null);
+                }}
+              >
+                Show next available —{" "}
+                {new Date(`${nextAvailableDate}T12:00:00`).toLocaleDateString(
+                  "en-US",
+                  { weekday: "short", month: "short", day: "numeric" },
+                )}
+              </button>
+            ) : null}
+            {props.onSelectCallback ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={props.onSelectCallback}
+                className="min-h-11 rounded-md border border-[var(--altus-border)] px-4 text-sm font-semibold text-[var(--altus-text)]"
+              >
+                Request a callback instead
+              </button>
+            ) : null}
+          </div>
         ) : (
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {timesForDate.map((s) => {

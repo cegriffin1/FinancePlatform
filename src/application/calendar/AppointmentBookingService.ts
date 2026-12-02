@@ -84,7 +84,11 @@ export async function hardBookConsultation(
   }
 
   const match = availability.slots.find(
-    (s) => s.startsAtIso === input.startsAtIso,
+    (s) =>
+      s.startsAtIso === input.startsAtIso ||
+      (s.date === input.date &&
+        s.time === input.time &&
+        (s.timeZone === input.timeZone || !s.timeZone)),
   );
   if (!match) {
     return {
@@ -93,13 +97,15 @@ export async function hardBookConsultation(
       error: "Selected time is no longer available.",
     };
   }
+  // Prefer engine-canonical start so mid-minute ISO residue cannot desync CRM.
+  const canonicalStartsAtIso = match.startsAtIso || input.startsAtIso;
 
   const reval = revalidateConsultationSlot({
     date: input.date,
     time: input.time,
     timeZone: input.timeZone,
     durationMinutes: input.durationMinutes,
-    startsAtIso: input.startsAtIso,
+    startsAtIso: canonicalStartsAtIso,
     takenStartsAtIso: [], // engine already filtered; DB unique index is the final guard
     busyBlocks: [],
   });
@@ -112,7 +118,7 @@ export async function hardBookConsultation(
   }
 
   const endsAt = new Date(
-    Date.parse(input.startsAtIso) + input.durationMinutes * 60_000,
+    Date.parse(canonicalStartsAtIso) + input.durationMinutes * 60_000,
   ).toISOString();
   const appointmentId = randomUUID();
   const externalUid = `altus-${appointmentId}@highwaterctl.com`;
@@ -123,7 +129,7 @@ export async function hardBookConsultation(
       : await pickNextConsultationAgent({
           organizationId: input.organizationId,
           campaignId: input.campaignId,
-          startsAtIso: input.startsAtIso,
+          startsAtIso: canonicalStartsAtIso,
         }).then((a) =>
           a
             ? { profileId: a.profileId, displayName: a.displayName }
@@ -141,7 +147,7 @@ export async function hardBookConsultation(
       (a) =>
         a.organization_id === input.organizationId &&
         a.status === "confirmed" &&
-        a.scheduled_at === input.startsAtIso,
+        a.scheduled_at === canonicalStartsAtIso,
     );
     if (conflict) {
       return { ok: false, code: "CONFLICT", error: "Slot already reserved." };
@@ -152,7 +158,7 @@ export async function hardBookConsultation(
       lead_id: input.leadId,
       agent_id: agentId,
       agent_name: agentName,
-      scheduled_at: input.startsAtIso,
+      scheduled_at: canonicalStartsAtIso,
       preferred_contact_method: input.preferredContactMethod ?? "phone",
       notes: input.notes ?? "HARD_BOOKED",
       status: "confirmed",
@@ -167,7 +173,7 @@ export async function hardBookConsultation(
       lead_id: input.leadId,
       agent_id: agentId,
       agent_name: agentName,
-      scheduled_at: input.startsAtIso,
+      scheduled_at: canonicalStartsAtIso,
       ends_at: endsAt,
       duration_minutes: input.durationMinutes,
       preferred_time_zone: input.timeZone,
@@ -203,7 +209,7 @@ export async function hardBookConsultation(
       await supabase.from("crm_notes").insert({
         organization_id: input.organizationId,
         lead_id: input.leadId,
-        body: `Confirmed consultation reserved for ${input.startsAtIso} (${input.durationMinutes} min) with ${agentName}.`,
+        body: `Confirmed consultation reserved for ${canonicalStartsAtIso} (${input.durationMinutes} min) with ${agentName}.`,
         created_by: agentId,
       });
     } catch {
@@ -215,7 +221,7 @@ export async function hardBookConsultation(
         organization_id: input.organizationId,
         lead_id: input.leadId,
         type: "system",
-        body: `Consultation appointment confirmed for ${input.startsAtIso} with ${agentName} (appointment ${appointmentId}).`,
+        body: `Consultation appointment confirmed for ${canonicalStartsAtIso} with ${agentName} (appointment ${appointmentId}).`,
         created_by: agentId,
       });
     } catch {
@@ -228,7 +234,7 @@ export async function hardBookConsultation(
     organizationId: input.organizationId,
     uid: externalUid,
     summary: "Highwater Capital Consultation",
-    startsAtIso: input.startsAtIso,
+    startsAtIso: canonicalStartsAtIso,
     endsAtIso: endsAt,
   });
 
@@ -269,7 +275,7 @@ export async function hardBookConsultation(
       appointmentId,
       organizationId: input.organizationId,
       leadId: input.leadId,
-      scheduledAt: input.startsAtIso,
+      scheduledAt: canonicalStartsAtIso,
       durationMinutes: input.durationMinutes,
       syncStatus,
       agentId,
