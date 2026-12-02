@@ -69,7 +69,8 @@ describe("Highwater consent v3", () => {
     expect(parsed?.language.matching_share).toBe(
       HIGHWATER_CONSENT_MATCHING_SHARE_TEXT,
     );
-    expect(parsed?.draft_for_legal_review).toBe(true);
+    // v3 defaults to live (non-draft) unless explicitly marked for legal review.
+    expect(parsed?.draft_for_legal_review).toBe(false);
   });
 });
 
