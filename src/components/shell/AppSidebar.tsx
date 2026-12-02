@@ -4,15 +4,23 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AltusMark } from "@/components/brand/AltusLogo";
+import {
+  WorkspaceSwitcher,
+  type WorkspaceOption,
+} from "@/components/shell/WorkspaceSwitcher";
 import { APP_NAV } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
 
 export function AppSidebar({
   orgName,
+  organizations = [],
+  activeOrganizationId = null,
   mobileOpen = false,
   onNavigate,
 }: {
   orgName?: string;
+  organizations?: WorkspaceOption[];
+  activeOrganizationId?: string | null;
   mobileOpen?: boolean;
   onNavigate?: () => void;
 }) {
@@ -40,9 +48,13 @@ export function AppSidebar({
             </p>
           </div>
         </div>
-        <h1 className="mt-4 text-lg font-semibold leading-none tracking-tight">
-          {orgName ?? "Your organization"}
-        </h1>
+        <WorkspaceSwitcher
+          initialOrganizations={organizations}
+          initialActiveId={activeOrganizationId}
+        />
+        {organizations.length <= 1 ? (
+          <p className="sr-only">{orgName ?? "Your organization"}</p>
+        ) : null}
       </div>
       <nav className="flex flex-1 flex-col gap-1" aria-label="Primary">
         {APP_NAV.map((item) => {

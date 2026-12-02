@@ -2,13 +2,21 @@
 
 import type { PropsWithChildren } from "react";
 import { AppSidebar, useMobileNav } from "@/components/shell/AppSidebar";
+import type { WorkspaceOption } from "@/components/shell/WorkspaceSwitcher";
 import { InAppNotifications } from "@/components/shell/InAppNotifications";
 
 export function AppShell({
   children,
   orgName,
   userLabel,
-}: PropsWithChildren<{ orgName?: string; userLabel?: string }>) {
+  organizations = [],
+  activeOrganizationId = null,
+}: PropsWithChildren<{
+  orgName?: string;
+  userLabel?: string;
+  organizations?: WorkspaceOption[];
+  activeOrganizationId?: string | null;
+}>) {
   const mobileNav = useMobileNav();
 
   return (
@@ -23,6 +31,8 @@ export function AppShell({
       ) : null}
       <AppSidebar
         orgName={orgName}
+        organizations={organizations}
+        activeOrganizationId={activeOrganizationId}
         mobileOpen={mobileNav.open}
         onNavigate={mobileNav.close}
       />

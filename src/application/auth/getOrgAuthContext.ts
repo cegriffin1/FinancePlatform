@@ -1,4 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/infrastructure/supabase/server";
 import { hasSupabaseConfig } from "@/lib/env";
 import {
@@ -7,6 +8,11 @@ import {
   type SystemRoleKey,
 } from "@/domain/permissions/keys";
 import { logAltusError } from "@/lib/observability";
+import {
+  ACTIVE_ORGANIZATION_COOKIE,
+  resolveActiveMembership,
+  type MembershipCandidate,
+} from "@/application/auth/activeOrganization";
 
 export type OrgAuthContext = {
   configured: boolean;
@@ -39,6 +45,8 @@ const EMPTY: OrgAuthContext = {
 /**
  * Trusted server-side auth + organization membership resolution.
  * Never trust client-supplied organization_id or role headers.
+ * Active org comes from an httpOnly preference cookie when authorized,
+ * otherwise defaults to Highwater Capital (ALTUS) for multi-org founders.
  */
 export async function getOrgAuthContext(): Promise<OrgAuthContext> {
   if (!hasSupabaseConfig()) {
@@ -57,11 +65,13 @@ export async function getOrgAuthContext(): Promise<OrgAuthContext> {
 
     const { data: memberships, error: memErr } = await supabase
       .from("organization_members")
-      .select("id, organization_id, profile_id, status, updated_at")
+      .select(
+        "id, organization_id, profile_id, status, updated_at, organizations(id, slug, name)",
+      )
       .eq("profile_id", userId)
       .eq("status", "active")
       .order("updated_at", { ascending: false })
-      .limit(10);
+      .limit(20);
 
     if (memErr) {
       logAltusError("AUTH_ERROR", "Membership lookup failed", {
@@ -80,8 +90,30 @@ export async function getOrgAuthContext(): Promise<OrgAuthContext> {
       };
     }
 
-    // Prefer a single active membership. If multiple exist, use most recently updated.
-    const membership = memberships?.[0] ?? null;
+    const candidates: MembershipCandidate[] = (memberships ?? []).map((row) => {
+      const org = row.organizations as
+        | { id?: string; slug?: string; name?: string }
+        | { id?: string; slug?: string; name?: string }[]
+        | null;
+      const orgRow = Array.isArray(org) ? org[0] : org;
+      return {
+        id: String(row.id),
+        organization_id: String(row.organization_id),
+        updated_at: row.updated_at ? String(row.updated_at) : null,
+        org_slug: orgRow?.slug ? String(orgRow.slug) : null,
+        org_name: orgRow?.name ? String(orgRow.name) : null,
+      };
+    });
+
+    const cookieStore = await cookies();
+    const preferredOrganizationId =
+      cookieStore.get(ACTIVE_ORGANIZATION_COOKIE)?.value ?? null;
+    const resolved = resolveActiveMembership(
+      candidates,
+      preferredOrganizationId,
+    );
+    const membership =
+      (memberships ?? []).find((row) => row.id === resolved?.id) ?? null;
     if (!membership) {
       return {
         configured: true,
