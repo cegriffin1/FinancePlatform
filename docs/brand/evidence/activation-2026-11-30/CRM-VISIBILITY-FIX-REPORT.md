@@ -30,6 +30,26 @@ Both leads: org ALTUS (`8a052a6e-…`), campaign Retirement Opportunity (`2f3c71
 
 Both founder leads classified `compliance.test_inquiry` + `exclude_from_conversion_reporting`, appointments cancelled to release availability, CRM stage/assignment reconciled for audit visibility. Unrelated genuine leads untouched.
 
-## Acceptance
+## Deploy
 
-Post-deploy: synthetic browser journey must confirm appointment **and** show the same lead in inventory, detail, pipeline, and calendars for founder; restricted agents see only non-synthetic campaign leads.
+- Commit: `b2da168`
+- Production deployment: `dpl_5bYVAUQd8hhhP3RXs1o77Tzg4kUh`
+- Production URL: https://app.highwaterctl.com
+
+## Acceptance (post-deploy)
+
+Verified in production founder CRM (owner session):
+
+| Surface | Result |
+|---|---|
+| Home live opportunities | CJ G. + Incognito T. visible |
+| Lead inventory search | CJ Griffin + Incognito Test visible (HOT) |
+| Lead detail `3adb7b43-…` | Contact, assessment, consent, score, campaign, stage `APPOINTMENT_SET`, appointment history |
+| Pipeline kanban | Both founder leads in **APPOINTMENT SET** |
+| Calendar list | Confirmed synthetic `Ops CrmVisTEST` + cancelled founder appts visible; Confirmed:1 before release |
+
+Screenshots: `docs/brand/evidence/activation-2026-11-30/screenshots-crm/`
+
+Synthetic acceptance booking `f4ef9ab8-…` / appt `e47d2aa2-…` cancelled after evidence to release availability. Founder test appts remain cancelled + conversion-excluded.
+
+Restricted agents (Norge/Alex): campaign allowlist unchanged; synthetic/test leads remain hidden from their CRM surfaces.
