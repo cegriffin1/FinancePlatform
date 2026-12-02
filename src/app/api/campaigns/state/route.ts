@@ -80,8 +80,32 @@ export async function GET() {
         organizationId: orgId,
         allowedCampaignIds: allowed,
       };
+      const leadIds = (leadRows ?? []).map((l) => String(l.id));
+      const { data: appointmentRows } = leadIds.length
+        ? await supabase
+            .from("lead_appointments")
+            .select(
+              "id,lead_id,organization_id,agent_id,agent_name,scheduled_at,preferred_contact_method,notes,status,created_by,created_at",
+            )
+            .eq("organization_id", orgId)
+            .in("lead_id", leadIds)
+            .order("scheduled_at", { ascending: true })
+            .limit(1000)
+        : { data: [] as Array<Record<string, unknown>> };
+      const appointmentsByLead = new Map<string, Array<Record<string, unknown>>>();
+      for (const row of appointmentRows ?? []) {
+        const leadId = String(row.lead_id);
+        const list = appointmentsByLead.get(leadId) ?? [];
+        list.push(row);
+        appointmentsByLead.set(leadId, list);
+      }
       const leads = (leadRows ?? [])
-        .map((l) => mapDurableLead(l))
+        .map((l) =>
+          mapDurableLead({
+            ...l,
+            appointments: appointmentsByLead.get(String(l.id)) ?? [],
+          }),
+        )
         .filter((l) => isLeadVisibleToAgent(l, scope));
       const campaigns = enrichCampaignsWithLeadCounts(
         (campaignRows ?? []).map((c) => ({

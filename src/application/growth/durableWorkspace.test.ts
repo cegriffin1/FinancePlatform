@@ -46,6 +46,18 @@ describe("durableWorkspace", () => {
     expect(mapped.attribution).toEqual({});
     expect(mapped.score).toBe(88);
     expect(mapped.temperature_key).toBe("VERY_HOT");
+    expect(mapped.pipeline_stage).toBe("NEW");
+  });
+
+  it("maps crm_pipeline_stage onto pipeline_stage for CRM boards", () => {
+    const mapped = mapDurableLead({
+      id: "lead-2",
+      crm_pipeline_stage: "APPOINTMENT_SET",
+      first_name: "CJ",
+      last_name: "Griffin",
+    });
+    expect(mapped.pipeline_stage).toBe("APPOINTMENT_SET");
+    expect(mapped.crm_pipeline_stage).toBe("APPOINTMENT_SET");
   });
 
   it("derives campaign lead counts from organization-scoped leads", () => {

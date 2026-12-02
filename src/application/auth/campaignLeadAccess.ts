@@ -1,7 +1,9 @@
 /**
  * Campaign-scoped lead visibility for restricted agents.
  * Members with member_campaign_access rows may only see those campaigns.
- * Synthetic / test leads are excluded from agent opportunity surfaces.
+ * Synthetic / test leads are excluded from restricted-agent opportunity surfaces.
+ * Unrestricted org members (founders/owners) retain full authorized CRM visibility,
+ * including synthetic recovery leads, so ops can reconcile confirmed bookings.
  */
 
 import { looksLikeTestInquiry } from "@/lib/acquisition/analytics";
@@ -40,7 +42,11 @@ export function isLeadVisibleToAgent(
   const leadOrg = lead.organization_id ?? lead.assigned_organization_id;
   if (leadOrg !== orgId) return false;
 
-  if (isSyntheticOrTestLead(lead)) return false;
+  // Restricted sales agents never see synthetic / test inquiries.
+  // Unrestricted founders keep full org CRM visibility for ops reconciliation.
+  if (auth.allowedCampaignIds !== null && isSyntheticOrTestLead(lead)) {
+    return false;
+  }
 
   if (auth.allowedCampaignIds === null) return true;
   if (auth.allowedCampaignIds.length === 0) return false;

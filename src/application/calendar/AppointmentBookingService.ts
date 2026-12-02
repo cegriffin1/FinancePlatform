@@ -123,26 +123,47 @@ export async function hardBookConsultation(
   const appointmentId = randomUUID();
   const externalUid = `altus-${appointmentId}@highwaterctl.com`;
 
-  const assigned =
+  const picked =
     input.agentId && input.agentName
-      ? { profileId: input.agentId, displayName: input.agentName }
+      ? null
       : await pickNextConsultationAgent({
           organizationId: input.organizationId,
           campaignId: input.campaignId,
           startsAtIso: canonicalStartsAtIso,
-        }).then((a) =>
-          a
-            ? { profileId: a.profileId, displayName: a.displayName }
-            : null,
-        );
+        });
+  const assigned = picked
+    ? {
+        profileId: picked.profileId,
+        memberId: picked.memberId,
+        displayName: picked.displayName,
+      }
+    : input.agentId && input.agentName
+      ? {
+          profileId: input.agentId,
+          memberId: null as string | null,
+          displayName: input.agentName,
+        }
+      : null;
   const agentId =
     assigned?.profileId ?? "00000000-0000-4000-8000-000000000000";
+  const agentMemberId = assigned?.memberId ?? null;
   const agentName =
     assigned?.displayName ?? input.agentName ?? "Pending assignment";
+  const realAgentAssigned =
+    Boolean(assigned?.profileId) &&
+    assigned!.profileId !== "00000000-0000-4000-8000-000000000000";
 
   // 1) ALTUS reservation first
   if (!isSupabaseDataMode()) {
     const store = getSimStore();
+    const simLead = store.leads.find((l) => l.id === input.leadId);
+    if (!simLead || simLead.organization_id !== input.organizationId) {
+      return {
+        ok: false,
+        code: "PERSISTENCE_ERROR",
+        error: "Lead not found for confirmed booking.",
+      };
+    }
     const conflict = store.appointments.some(
       (a) =>
         a.organization_id === input.organizationId &&
@@ -165,8 +186,47 @@ export async function hardBookConsultation(
       created_by: null,
       created_at: new Date().toISOString(),
     });
+    simLead.status = "working";
+    simLead.pipeline_stage = "APPOINTMENT_SET";
+    simLead.assigned_agent_label = agentName;
+    if (realAgentAssigned && agentMemberId) {
+      (simLead as { assigned_to?: string | null }).assigned_to = agentMemberId;
+    }
+    const existing = simLead.appointments ?? [];
+    simLead.appointments = [
+      ...existing,
+      {
+        id: appointmentId,
+        organization_id: input.organizationId,
+        lead_id: input.leadId,
+        agent_id: agentId,
+        agent_name: agentName,
+        scheduled_at: canonicalStartsAtIso,
+        preferred_contact_method: input.preferredContactMethod ?? "phone",
+        notes: input.notes ?? "HARD_BOOKED",
+        status: "confirmed",
+        created_by: null,
+        created_at: new Date().toISOString(),
+      },
+    ];
   } else {
     const supabase = createSupabaseServiceClient();
+
+    // Never confirm an appointment without a durable CRM lead row.
+    const { data: leadRow, error: leadLookupError } = await supabase
+      .from("leads")
+      .select("id, organization_id, campaign_id")
+      .eq("id", input.leadId)
+      .eq("organization_id", input.organizationId)
+      .maybeSingle();
+    if (leadLookupError || !leadRow) {
+      return {
+        ok: false,
+        code: "PERSISTENCE_ERROR",
+        error: "Lead not found for confirmed booking.",
+      };
+    }
+
     const { error } = await supabase.from("lead_appointments").insert({
       id: appointmentId,
       organization_id: input.organizationId,
@@ -195,23 +255,82 @@ export async function hardBookConsultation(
       };
     }
 
-    // CRM: appointment status + activity on the lead
-    await supabase
+    // CRM: bind appointment to lead inventory / pipeline / agent assignment.
+    // `assigned_to` / `owner_member_id` reference organization_members.id (not profiles).
+    let memberIdForLead = agentMemberId;
+    if (realAgentAssigned && !memberIdForLead) {
+      const { data: agentRow } = await supabase
+        .from("consultation_agents")
+        .select("member_id")
+        .eq("organization_id", input.organizationId)
+        .eq("profile_id", agentId)
+        .maybeSingle();
+      memberIdForLead = agentRow?.member_id
+        ? String(agentRow.member_id)
+        : null;
+    }
+    const leadPatch: Record<string, unknown> = {
+      // leads.status check constraint: new|qualified|working|converted|disqualified
+      status: "working",
+      crm_pipeline_stage: "APPOINTMENT_SET",
+      updated_at: new Date().toISOString(),
+    };
+    if (realAgentAssigned && memberIdForLead) {
+      leadPatch.assigned_to = memberIdForLead;
+      leadPatch.owner_member_id = memberIdForLead;
+      leadPatch.assignment_method = "consultation_booking";
+      leadPatch.assignment_reason = `Hard-booked consultation with ${agentName}`;
+      leadPatch.ownership_source = "consultation_booking";
+      leadPatch.ownership_started_at = new Date().toISOString();
+    }
+    const { data: updatedLead, error: leadUpdateError } = await supabase
       .from("leads")
-      .update({
-        // leads.status check constraint: new|qualified|working|converted|disqualified
-        status: "working",
-        updated_at: new Date().toISOString(),
-      })
+      .update(leadPatch)
       .eq("id", input.leadId)
-      .eq("organization_id", input.organizationId);
+      .eq("organization_id", input.organizationId)
+      .select("id, crm_pipeline_stage, assigned_to, status")
+      .maybeSingle();
+
+    const { data: verifiedAppt, error: apptVerifyError } = await supabase
+      .from("lead_appointments")
+      .select("id, lead_id, status")
+      .eq("id", appointmentId)
+      .eq("organization_id", input.organizationId)
+      .eq("lead_id", input.leadId)
+      .eq("status", "confirmed")
+      .maybeSingle();
+
+    if (
+      leadUpdateError ||
+      !updatedLead ||
+      apptVerifyError ||
+      !verifiedAppt ||
+      String(updatedLead.crm_pipeline_stage) !== "APPOINTMENT_SET"
+    ) {
+      // Roll back the reservation so the consumer never sees a false confirmation.
+      await supabase
+        .from("lead_appointments")
+        .update({
+          status: "cancelled",
+          notes: "AUTO_CANCELLED_CRM_SYNC_FAILURE",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", appointmentId)
+        .eq("organization_id", input.organizationId);
+      return {
+        ok: false,
+        code: "PERSISTENCE_ERROR",
+        error:
+          "Unable to sync confirmed appointment to CRM. Please retry or request a callback.",
+      };
+    }
 
     try {
       await supabase.from("crm_notes").insert({
         organization_id: input.organizationId,
         lead_id: input.leadId,
         body: `Confirmed consultation reserved for ${canonicalStartsAtIso} (${input.durationMinutes} min) with ${agentName}.`,
-        created_by: agentId,
+        created_by: realAgentAssigned ? agentId : null,
       });
     } catch {
       // best-effort CRM note
@@ -223,7 +342,7 @@ export async function hardBookConsultation(
         lead_id: input.leadId,
         type: "system",
         body: `Consultation appointment confirmed for ${canonicalStartsAtIso} with ${agentName} (appointment ${appointmentId}).`,
-        created_by: agentId,
+        created_by: realAgentAssigned ? agentId : null,
       });
     } catch {
       // best-effort activity

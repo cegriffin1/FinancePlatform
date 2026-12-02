@@ -30,7 +30,7 @@ describe("campaignLeadAccess", () => {
     ).toBe(false);
   });
 
-  it("allows unrestricted org members all non-test leads", () => {
+  it("allows unrestricted org members all authorized leads including synthetic", () => {
     expect(
       isLeadVisibleToAgent(
         {
@@ -38,6 +38,17 @@ describe("campaignLeadAccess", () => {
           campaign_id: CAMP,
           email: "a@b.com",
           last_name: "Lee",
+        },
+        { organizationId: ORG, allowedCampaignIds: null },
+      ),
+    ).toBe(true);
+    expect(
+      isLeadVisibleToAgent(
+        {
+          organization_id: ORG,
+          campaign_id: CAMP,
+          email: "incognito@example.com",
+          last_name: "Test",
         },
         { organizationId: ORG, allowedCampaignIds: null },
       ),
@@ -64,6 +75,17 @@ describe("campaignLeadAccess", () => {
           campaign_id: "other-camp",
           email: "a@b.com",
           last_name: "Lee",
+        },
+        auth,
+      ),
+    ).toBe(false);
+    expect(
+      isLeadVisibleToAgent(
+        {
+          organization_id: ORG,
+          campaign_id: CAMP,
+          email: "incognito@example.com",
+          last_name: "Test",
         },
         auth,
       ),

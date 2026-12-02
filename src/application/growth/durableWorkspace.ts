@@ -70,13 +70,41 @@ export type MappedDurableLead = DurableLeadLike & {
   temperature_key: string | null;
 };
 
+function deriveAssignedAgentLabel(lead: DurableLeadLike): string | null {
+  const existing = lead.assigned_agent_label;
+  if (typeof existing === "string" && existing.trim()) return existing.trim();
+  const appointments = lead.appointments;
+  if (!Array.isArray(appointments) || appointments.length === 0) return null;
+  const confirmed = [...appointments]
+    .reverse()
+    .find((a) => {
+      if (!a || typeof a !== "object") return false;
+      const status = String((a as { status?: unknown }).status ?? "");
+      return status === "confirmed" || status === "scheduled";
+    });
+  const name =
+    confirmed && typeof confirmed === "object"
+      ? (confirmed as { agent_name?: unknown }).agent_name
+      : null;
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
 /** Map a durable leads row into Command Center / Home expectations. */
 export function mapDurableLead(lead: DurableLeadLike): MappedDurableLead {
+  const crmStage =
+    (lead.crm_pipeline_stage as string | null | undefined) ??
+    (lead.pipeline_stage as string | null | undefined) ??
+    "NEW";
+  const assignedAgentLabel = deriveAssignedAgentLabel(lead);
   return {
     ...lead,
     operational_temperature: lead.operational_temperature ?? undefined,
     temperature_key: lead.temperature_key ?? lead.operational_temperature ?? null,
     score: lead.opportunity_score ?? lead.score ?? 0,
+    // Pipeline board + detail read pipeline_stage; durable rows store crm_pipeline_stage.
+    pipeline_stage: crmStage,
+    crm_pipeline_stage: crmStage,
+    ...(assignedAgentLabel ? { assigned_agent_label: assignedAgentLabel } : {}),
     assessment_answers:
       lead.assessment_answers && typeof lead.assessment_answers === "object"
         ? lead.assessment_answers

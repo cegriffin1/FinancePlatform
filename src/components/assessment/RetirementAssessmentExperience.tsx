@@ -1928,6 +1928,15 @@ function ConsultationSchedulerStep(props: {
           );
           return;
         }
+        if (code === "PERSISTENCE_ERROR") {
+          setError(
+            typeof json.error === "string" && json.error.length > 0
+              ? json.error
+              : "We could not finalize your consultation reservation. Please retry, choose another time, or request a callback.",
+          );
+          setBookingNeedsRecovery(true);
+          return;
+        }
         throw new Error(
           typeof json.error === "string"
             ? json.error

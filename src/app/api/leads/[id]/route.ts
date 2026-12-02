@@ -45,8 +45,14 @@ export async function GET(
         return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
 
-      const [{ data: campaign }, { data: org }, { data: score }, { data: temps }, { data: events }] =
-        await Promise.all([
+      const [
+        { data: campaign },
+        { data: org },
+        { data: score },
+        { data: temps },
+        { data: events },
+        { data: appointments },
+      ] = await Promise.all([
           lead.campaign_id
             ? supabase
                 .from("campaigns")
@@ -81,10 +87,20 @@ export async function GET(
             .eq("organization_id", auth.ctx.organizationId)
             .order("occurred_at", { ascending: true })
             .limit(100),
+          supabase
+            .from("lead_appointments")
+            .select(
+              "id,lead_id,organization_id,agent_id,agent_name,scheduled_at,preferred_contact_method,notes,status,created_by,created_at",
+            )
+            .eq("lead_id", id)
+            .eq("organization_id", auth.ctx.organizationId)
+            .order("scheduled_at", { ascending: true })
+            .limit(50),
         ]);
 
       const mapped = {
         ...lead,
+        appointments: appointments ?? [],
         // Mark as viewed locally so the client does not loop on /viewed (sim-only).
         sla: {
           ...(lead.sla ?? {}),

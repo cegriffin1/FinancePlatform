@@ -52,8 +52,34 @@ export async function GET() {
       const { data: rows, error } = await query;
       if (error) throw error;
 
+      const leadIds = (rows ?? []).map((r) => String(r.id));
+      const { data: appointmentRows } = leadIds.length
+        ? await supabase
+            .from("lead_appointments")
+            .select(
+              "id,lead_id,organization_id,agent_id,agent_name,scheduled_at,preferred_contact_method,notes,status,created_by,created_at",
+            )
+            .eq("organization_id", orgId)
+            .in("lead_id", leadIds)
+            .order("scheduled_at", { ascending: true })
+            .limit(1000)
+        : { data: [] as Array<Record<string, unknown>> };
+      const appointmentsByLead = new Map<string, Array<Record<string, unknown>>>();
+      for (const row of appointmentRows ?? []) {
+        const leadId = String(row.lead_id);
+        const list = appointmentsByLead.get(leadId) ?? [];
+        list.push(row);
+        appointmentsByLead.set(leadId, list);
+      }
+
       const leads = (rows ?? [])
-        .map((row) => mapDurableLead(row) as unknown as SimLead)
+        .map(
+          (row) =>
+            mapDurableLead({
+              ...row,
+              appointments: appointmentsByLead.get(String(row.id)) ?? [],
+            }) as unknown as SimLead,
+        )
         .filter((lead) => isLeadVisibleToAgent(lead, campaignScope));
       const [
         { count: callAttemptCount },

@@ -82,6 +82,32 @@ describe("native calendar booking (simulation)", () => {
     expect(slot).toBeTruthy();
 
     const leadId = "30000000-0000-4000-8000-000000000099";
+    const conflictLeadId = "30000000-0000-4000-8000-000000000098";
+    const store = getSimStore();
+    store.leads.push(
+      {
+        id: leadId,
+        organization_id: orgId,
+        campaign_id: "2f3c71dc-0e03-417c-a9e6-661b446bf29c",
+        first_name: "Book",
+        last_name: "Test",
+        email: "book.test@example.invalid",
+        phone: "5550100",
+        status: "new",
+        created_at: new Date().toISOString(),
+      } as never,
+      {
+        id: conflictLeadId,
+        organization_id: orgId,
+        campaign_id: "2f3c71dc-0e03-417c-a9e6-661b446bf29c",
+        first_name: "Conflict",
+        last_name: "Test",
+        email: "conflict.test@example.invalid",
+        phone: "5550101",
+        status: "new",
+        created_at: new Date().toISOString(),
+      } as never,
+    );
     const booked = await hardBookConsultation({
       organizationId: orgId,
       leadId,
@@ -94,10 +120,13 @@ describe("native calendar booking (simulation)", () => {
     expect(booked.ok).toBe(true);
     if (!booked.ok) return;
     expect(booked.confirmed).toBe(true);
+    const bookedLead = getSimStore().leads.find((l) => l.id === leadId);
+    expect(bookedLead?.pipeline_stage).toBe("APPOINTMENT_SET");
+    expect(bookedLead?.status).toBe("working");
 
     const conflict = await hardBookConsultation({
       organizationId: orgId,
-      leadId: "30000000-0000-4000-8000-000000000098",
+      leadId: conflictLeadId,
       startsAtIso: slot!.startsAtIso,
       durationMinutes: 30,
       timeZone: slot!.timeZone,

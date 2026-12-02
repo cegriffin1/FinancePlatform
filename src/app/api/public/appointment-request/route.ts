@@ -338,7 +338,21 @@ export async function POST(request: Request) {
           { status: 409 },
         );
       }
-      // HARD_BOOKING_DISABLED / PERSISTENCE → fall through to preference request
+      if (booked.code === "PERSISTENCE_ERROR") {
+        // Never surface a confirmation or silent preference fallback after a failed durable book.
+        return NextResponse.json(
+          {
+            error:
+              booked.error ||
+              "We could not finalize your consultation reservation. Please retry the same time, choose another slot, or request a callback.",
+            code: booked.code,
+            confirmed: false,
+            recovery: "retry_or_callback",
+          },
+          { status: 503 },
+        );
+      }
+      // HARD_BOOKING_DISABLED → fall through to preference request
     }
 
     const result = await persistPreferredAppointmentRequest({

@@ -66,7 +66,7 @@ export function looksLikeTestInquiry(input: {
   email?: string | null;
   lastName?: string | null;
 }): boolean {
-  if ((input.lastName ?? "").toUpperCase().endsWith("TEST")) return true;
+  if ((input.lastName ?? "").trim().toUpperCase().endsWith("TEST")) return true;
   const email = (input.email ?? "").toLowerCase();
   if (email.includes("approvalc.test") || email.endsWith("@example.invalid")) {
     return true;
