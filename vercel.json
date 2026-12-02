@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/agent-email-notifications",
+      "schedule": "*/10 * * * *"
+    }
+  ]
+}

@@ -119,6 +119,30 @@ export async function POST(request: Request) {
       );
     }
 
+    if (result.nextStep === "callback") {
+      try {
+        const { notifyAgentsBestEffort } = await import(
+          "@/application/notifications/agentEmailNotifications"
+        );
+        const orgId =
+          result.lead.organization_id ?? session.organization_id ?? null;
+        if (orgId) {
+          notifyAgentsBestEffort({
+            eventType: "callback_requested",
+            organizationId: orgId,
+            campaignId: result.lead.campaign_id ?? session.campaign_id ?? null,
+            leadId: result.lead.id,
+            appointmentStatus: "callback_requested",
+            submittedAtIso: new Date().toISOString(),
+            assignedAgentName: result.lead.assigned_agent_label ?? null,
+            dedupeGroup: `${orgId}:${result.lead.id}`,
+          });
+        }
+      } catch {
+        /* agent email best-effort */
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       nextStep: result.nextStep,

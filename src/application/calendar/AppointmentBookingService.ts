@@ -403,6 +403,26 @@ export async function hardBookConsultation(
     },
   });
 
+  try {
+    const { notifyAgentsBestEffort } = await import(
+      "@/application/notifications/agentEmailNotifications"
+    );
+    notifyAgentsBestEffort({
+      eventType: "appointment_confirmed",
+      organizationId: input.organizationId,
+      campaignId: input.campaignId ?? null,
+      leadId: input.leadId,
+      appointmentId,
+      appointmentStatus: "confirmed",
+      appointmentAtIso: canonicalStartsAtIso,
+      timeZone: input.timeZone ?? "America/New_York",
+      assignedAgentName: agentName,
+      dedupeGroup: `${input.organizationId}:${input.leadId}`,
+    });
+  } catch {
+    /* agent email best-effort */
+  }
+
   return {
     ok: true,
     appointmentId,
@@ -565,6 +585,24 @@ export async function createNativeAppointment(input: {
         nativeOnly: syncStatus === "not_applicable",
       },
     });
+    try {
+      const { notifyAgentsBestEffort } = await import(
+        "@/application/notifications/agentEmailNotifications"
+      );
+      notifyAgentsBestEffort({
+        eventType: "appointment_confirmed",
+        organizationId: input.organizationId,
+        leadId: input.leadId,
+        appointmentId,
+        appointmentStatus: "confirmed",
+        appointmentAtIso: input.startsAtIso,
+        timeZone: input.timeZone ?? "America/New_York",
+        assignedAgentName: input.agentName ?? null,
+        dedupeGroup: `${input.organizationId}:${input.leadId}`,
+      });
+    } catch {
+      /* best-effort */
+    }
   } else {
     void dispatchFounderAlert({
       type: "appointment_request",
@@ -635,6 +673,24 @@ export async function rescheduleAppointment(input: {
         scheduledAt: input.startsAtIso,
       },
     });
+    try {
+      const { notifyAgentsBestEffort } = await import(
+        "@/application/notifications/agentEmailNotifications"
+      );
+      notifyAgentsBestEffort({
+        eventType: "appointment_rescheduled",
+        organizationId: input.organizationId,
+        leadId: input.leadId,
+        appointmentId: created.appointmentId,
+        appointmentStatus: "confirmed",
+        appointmentAtIso: input.startsAtIso,
+        timeZone: input.timeZone ?? "America/New_York",
+        assignedAgentName: appt.agent_name,
+        dedupeGroup: `reschedule:${created.appointmentId}`,
+      });
+    } catch {
+      /* best-effort */
+    }
     return { ok: true, appointmentId: created.appointmentId };
   }
 
@@ -699,6 +755,24 @@ export async function rescheduleAppointment(input: {
       scheduledAt: input.startsAtIso,
     },
   });
+  try {
+    const { notifyAgentsBestEffort } = await import(
+      "@/application/notifications/agentEmailNotifications"
+    );
+    notifyAgentsBestEffort({
+      eventType: "appointment_rescheduled",
+      organizationId: input.organizationId,
+      leadId: input.leadId,
+      appointmentId: created.appointmentId,
+      appointmentStatus: "confirmed",
+      appointmentAtIso: input.startsAtIso,
+      timeZone: input.timeZone ?? (data.preferred_time_zone as string) ?? "America/New_York",
+      assignedAgentName: String(data.agent_name ?? "ALTUS team"),
+      dedupeGroup: `reschedule:${created.appointmentId}`,
+    });
+  } catch {
+    /* best-effort */
+  }
   return { ok: true, appointmentId: created.appointmentId };
 }
 
@@ -726,6 +800,22 @@ export async function cancelHardBookedAppointment(input: {
         leadId: input.leadId,
       },
     });
+    try {
+      const { notifyAgentsBestEffort } = await import(
+        "@/application/notifications/agentEmailNotifications"
+      );
+      notifyAgentsBestEffort({
+        eventType: "appointment_cancelled",
+        organizationId: input.organizationId,
+        leadId: input.leadId,
+        appointmentId: input.appointmentId,
+        appointmentStatus: "cancelled",
+        assignedAgentName: appt.agent_name,
+        dedupeGroup: `cancel:${input.appointmentId}`,
+      });
+    } catch {
+      /* best-effort */
+    }
     return { ok: true };
   }
 
@@ -764,5 +854,21 @@ export async function cancelHardBookedAppointment(input: {
       leadId: input.leadId,
     },
   });
+  try {
+    const { notifyAgentsBestEffort } = await import(
+      "@/application/notifications/agentEmailNotifications"
+    );
+    notifyAgentsBestEffort({
+      eventType: "appointment_cancelled",
+      organizationId: input.organizationId,
+      leadId: input.leadId,
+      appointmentId: input.appointmentId,
+      appointmentStatus: "cancelled",
+      assignedAgentName: data.agent_name ? String(data.agent_name) : null,
+      dedupeGroup: `cancel:${input.appointmentId}`,
+    });
+  } catch {
+    /* best-effort */
+  }
   return { ok: true };
 }

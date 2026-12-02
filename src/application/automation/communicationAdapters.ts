@@ -85,7 +85,10 @@ export function resolveCommunicationAdapter(
     }
     return cached;
   }
-  // Future providers (sendgrid, twilio, etc.) are intentionally not activated.
+  // Transactional agent alerts use the dedicated Resend outbox
+  // (`agentEmailNotifications`) rather than this nurture adapter.
+  // Unknown providers fall back to synthetic so production never silently
+  // claims a live nurture send path that is not wired.
   if (!cached || cached.provider !== "synthetic") {
     cached = new SyntheticCommunicationAdapter();
   }

@@ -46,6 +46,17 @@ export default function SettingsPage() {
             Appointments, availability settings, and manual blocks.
           </p>
         </Link>
+        <Link
+          href="/app/settings/notifications"
+          className="rounded-[12px] border border-[var(--altus-border)] bg-white p-5 shadow-[var(--altus-shadow)] transition hover:-translate-y-0.5"
+        >
+          <h2 className="text-lg font-bold text-[var(--altus-text)]">
+            Agent email notifications
+          </h2>
+          <p className="mt-2 text-sm text-[var(--altus-text-secondary)]">
+            Highwater retirement agent alerts, recipients, and delivery status.
+          </p>
+        </Link>
       </div>
     </div>
   );

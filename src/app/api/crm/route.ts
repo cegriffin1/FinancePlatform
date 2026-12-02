@@ -377,6 +377,31 @@ export async function POST(request: Request) {
         "@/application/crm/SpeedToLeadService"
       );
       new SpeedToLeadService().markAssigned(lead);
+      try {
+        const { notifyAgentsBestEffort } = await import(
+          "@/application/notifications/agentEmailNotifications"
+        );
+        const label = parsed.owner_label.toLowerCase();
+        const agentEmail = label.includes("norge")
+          ? "norge@rhpinsurance.com"
+          : label.includes("alex")
+            ? "amars.financial@gmail.com"
+            : null;
+        if (agentEmail && assignOrgId) {
+          notifyAgentsBestEffort({
+            eventType: "lead_assigned",
+            organizationId: assignOrgId,
+            campaignId: lead.campaign_id ?? null,
+            leadId: lead.id,
+            appointmentStatus: "assigned",
+            assignedAgentName: parsed.owner_label,
+            assignedAgentEmail: agentEmail,
+            dedupeGroup: `assign:${lead.id}:${agentEmail}`,
+          });
+        }
+      } catch {
+        /* best-effort */
+      }
       return NextResponse.json({ ok: true, lead, dataMode: "simulation" });
     }
 

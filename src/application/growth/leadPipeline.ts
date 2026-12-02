@@ -1221,6 +1221,32 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     /* alert best-effort — never block lead acceptance */
   }
 
+  try {
+    const { notifyAgentsBestEffort } = await import(
+      "@/application/notifications/agentEmailNotifications"
+    );
+    const orgId =
+      lead.organization_id ?? campaign.organization_id ?? null;
+    if (orgId) {
+      notifyAgentsBestEffort({
+        eventType: "new_lead",
+        organizationId: orgId,
+        campaignId: campaign.id,
+        campaignSlug: campaign.slug ?? null,
+        campaignName: campaign.name ?? null,
+        leadId: lead.id,
+        submittedAtIso: lead.created_at ?? new Date().toISOString(),
+        appointmentStatus: input.appointmentRequested
+          ? "requested"
+          : "none",
+        assignedAgentName: lead.assigned_agent_label ?? null,
+        dedupeGroup: `${orgId}:${lead.id}`,
+      });
+    }
+  } catch {
+    /* agent email best-effort — never block lead acceptance */
+  }
+
   if (session) {
     try {
       await durable.markCompleted(session, lead.id);
