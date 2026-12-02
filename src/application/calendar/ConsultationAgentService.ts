@@ -59,7 +59,7 @@ export async function listConsultationAgents(
     );
   }
   const supabase = createSupabaseServiceClient();
-  let q = supabase
+  const q = supabase
     .from("consultation_agents")
     .select("*")
     .eq("organization_id", organizationId);
