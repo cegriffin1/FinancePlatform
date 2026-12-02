@@ -45,11 +45,15 @@ Defaults: new-lead / confirmed / callback broadcast ON for both.
 - Customer PII in email body (internal lead UUID + CRM CTA only)
 - Customer marketing email / SMS (still disabled / synthetic nurture adapter)
 
+## Cron note (Vercel Hobby)
+
+Vercel Hobby allows **one cron per day**. The route `/api/cron/agent-email-notifications` runs daily at 13:00 UTC as a safety net. Near-real-time sends rely on opportunistic outbox processing when events are enqueued (lead/appointment/callback). Reminder windows are also scanned during those opportunistic flushes when live sends are enabled.
+
 ## Activation checklist
 
 1. Create free Resend account (founder-owned).
-2. Add + verify sending domain for Highwater.
-3. Add `RESEND_API_KEY` to Vercel production.
+2. Add + verify sending domain for Highwater (`notifications@highwaterctl.com` or subdomain).
+3. Add `RESEND_API_KEY` (+ optional `RESEND_WEBHOOK_SECRET`, `CRON_SECRET`) to Vercel production.
 4. Run labeled test via `/api/ops/agent-email-test` or Settings → Agent email notifications.
 5. Confirm **inbox** receipt with Norge and Alex (not only API accept).
 6. Confirm Resend `last_event=delivered` (or webhook delivered).

@@ -371,7 +371,8 @@ export async function enqueueAgentEmailNotification(
       queued += 1;
     }
 
-    // Opportunistic flush (best-effort)
+    // Opportunistic flush (best-effort). Hobby Vercel only allows daily cron,
+    // so near-real-time delivery depends on enqueue-time processing.
     void processAgentEmailOutbox({ limit: 20, forceSend: input.forceSend });
 
     return { queued, suppressed };
