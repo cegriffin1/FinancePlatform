@@ -88,7 +88,7 @@ export function RetirementAssessmentExperience(props: RetirementAssessmentProps)
   const [appointmentRequested, setAppointmentRequested] = useState(false);
   const [appointmentConfirmedMessage, setAppointmentConfirmedMessage] =
     useState<string | null>(null);
-  const [preferredContact, setPreferredContact] = useState("Phone");
+  const [preferredContact, setPreferredContact] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [appointmentSubmitting, setAppointmentSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1399,7 +1399,8 @@ function ContactForm({
       email: String(form.get("email") ?? ""),
       phone: String(form.get("phone") ?? ""),
       state: String(form.get("state") ?? defaultState).toUpperCase(),
-      preferredContact: String(form.get("preferredContact") ?? "Phone"),
+      // Preferred contact removed from UI — do not invent a channel preference.
+      preferredContact: "",
       consentEducation: form.get("consentEducation") === "on",
       consentPhone,
       consentEmail,
@@ -1438,7 +1439,7 @@ function ContactForm({
             />
           </label>
         ))}
-        <label className="block space-y-1 text-sm font-semibold">
+        <label className="block space-y-1 text-sm font-semibold sm:col-span-2">
           State
           <input
             required
@@ -1447,17 +1448,6 @@ function ContactForm({
             maxLength={2}
             className="min-h-12 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2.5 text-sm font-normal uppercase"
           />
-        </label>
-        <label className="block space-y-1 text-sm font-semibold">
-          Preferred contact
-          <select
-            name="preferredContact"
-            className="min-h-12 w-full rounded-[10px] border border-[var(--altus-border)] px-3 py-2.5 text-sm font-normal"
-          >
-            <option>Phone</option>
-            <option value="SMS">Text</option>
-            <option>Email</option>
-          </select>
         </label>
       </div>
 
@@ -2123,17 +2113,13 @@ function ConsultationSchedulerStep(props: {
                   { weekday: "short", month: "short", day: "numeric" },
                 )}
               </button>
-            ) : null}
-            {props.onSelectCallback ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={props.onSelectCallback}
-                className="min-h-11 rounded-md border border-[var(--altus-border)] px-4 text-sm font-semibold text-[var(--altus-text)]"
-              >
-                Request a callback instead
-              </button>
-            ) : null}
+            ) : (
+              <p>
+                No other open consultation times are published right now. You
+                can continue without booking — this does not confirm an
+                appointment.
+              </p>
+            )}
           </div>
         ) : (
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -2163,7 +2149,7 @@ function ConsultationSchedulerStep(props: {
           {error.includes("Lead does not belong") ||
           error.includes("SLOT") ||
           error.includes("session")
-            ? "That time is no longer available. Please choose another appointment or request a callback."
+            ? "That time is no longer available. Please choose another appointment, or continue without booking."
             : error}
         </p>
       ) : null}
@@ -2189,31 +2175,10 @@ function ConsultationSchedulerStep(props: {
             Need help finishing?
           </p>
           <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
-            Your assessment answers are saved. Request a callback and an agent
-            will follow up — this does not reserve a calendar time.
+            Your assessment answers are saved. Choose another available time, or
+            continue without booking — nothing is confirmed until you reserve a
+            consultation.
           </p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            {props.onSelectCallback ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={props.onSelectCallback}
-                className="min-h-11 rounded-md bg-[var(--altus-blue)] px-4 text-sm font-semibold text-white"
-              >
-                Request a callback instead
-              </button>
-            ) : null}
-            {props.onSelectResources ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void props.onSelectResources?.()}
-                className="min-h-11 rounded-md border border-[var(--altus-border)] bg-white px-4 text-sm font-semibold"
-              >
-                Educational resources only
-              </button>
-            ) : null}
-          </div>
         </div>
       ) : null}
 
@@ -2256,60 +2221,12 @@ function ConsultationSchedulerStep(props: {
       {!props.illustrativeOnly && slots.length === 0 ? (
         <div className="mt-6 rounded-[12px] border border-[var(--altus-border)] bg-[var(--altus-soft)] p-4">
           <p className="text-sm font-semibold text-[var(--altus-text)]">
-            Prefer a different time?
+            No consultation times available
           </p>
           <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
-            Submit a preference request (not a confirmed booking) or continue
-            education-only.
+            Genuine open appointments are not published for this period. You can
+            continue without booking — this does not confirm an appointment.
           </p>
-          <button
-            type="button"
-            className="mt-3 min-h-11 rounded-md border border-[var(--altus-border)] bg-white px-4 text-sm font-semibold"
-            onClick={() =>
-              void props.onFallbackRequest({
-                preferredDate: selectedDate || new Date().toISOString().slice(0, 10),
-                preferredTime: selectedTime || "10:00",
-                timeZone,
-                preferredContact: props.preferredContact,
-              })
-            }
-          >
-            Submit preference request
-          </button>
-        </div>
-      ) : null}
-
-      {props.onSelectCallback || props.onSelectResources ? (
-        <div className="mt-8 border-t border-[var(--altus-border)] pt-6">
-          <p className="text-sm font-semibold text-[var(--altus-text)]">
-            Other ways to continue
-          </p>
-          <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
-            Scheduling is recommended. You can also request a callback or
-            continue with educational resources only.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            {props.onSelectCallback ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={props.onSelectCallback}
-                className="min-h-11 rounded-md border border-[var(--altus-border)] px-4 text-sm font-semibold"
-              >
-                Prefer a callback instead
-              </button>
-            ) : null}
-            {props.onSelectResources ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void props.onSelectResources?.()}
-                className="min-h-11 rounded-md border border-[var(--altus-border)] px-4 text-sm font-semibold"
-              >
-                Educational resources only
-              </button>
-            ) : null}
-          </div>
         </div>
       ) : null}
     </section>

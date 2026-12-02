@@ -58,7 +58,8 @@ export type PublicLeadSubmission = {
     email: string;
     phone: string;
     state: string;
-    preferredContact: string;
+    /** Optional; empty when the public form no longer collects a channel preference. */
+    preferredContact?: string;
     consent: boolean;
     /** Required for Highwater v2.1 — educational disclaimer. */
     consentEducation?: boolean;
@@ -805,7 +806,7 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
     email: input.contact.email,
     phone: input.contact.phone,
     state: input.contact.state,
-    preferred_contact: input.contact.preferredContact,
+    preferred_contact: input.contact.preferredContact?.trim() || "",
     consent: input.contact.consent,
     assessment_answers: mergedAnswers,
     assessment_template_version:
@@ -966,7 +967,7 @@ export async function processPublicLeadSubmission(input: PublicLeadSubmission) {
         serializeConsentEvidenceForStorage(evidence);
     }
   }
-  lead.preferred_communication = input.contact.preferredContact;
+  lead.preferred_communication = input.contact.preferredContact?.trim() || "";
   appendEvent(leadId, campaign.id, org?.id ?? null, "lead_submitted", {
     source: input.attribution.ad_provider ?? input.attribution.source_channel,
     consent_version: lead.compliance?.consent_version ?? null,

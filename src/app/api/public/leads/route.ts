@@ -33,7 +33,8 @@ const bodySchema = z.object({
     email: z.string().email().max(254),
     phone: z.string().min(7).max(32),
     state: z.string().min(2).max(2),
-    preferredContact: z.string().min(1).max(32),
+    /** Optional — Highwater public form no longer collects this field. */
+    preferredContact: z.string().max(32).optional().default(""),
     /** Legacy single flag — Highwater path uses granular fields. */
     consent: z.boolean().optional(),
     /** Required educational acknowledgment. */
