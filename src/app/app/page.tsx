@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SimCampaign, SimLead } from "@/application/growth/simulationStore";
 import {
   leadFullName,
@@ -9,9 +9,12 @@ import {
   safeCampaignAnalytics,
 } from "@/application/growth/workspaceView";
 import { countActiveCampaigns } from "@/application/growth/durableWorkspace";
+import { isTestLeadRecord } from "@/application/crm/leadCommandCenterView";
 import { TwoUserBetaOnboarding } from "@/components/beta/TwoUserBetaOnboarding";
 import { FloatingCapabilityBanner } from "@/components/beta/FloatingCapabilityBanner";
 import { cn } from "@/lib/cn";
+
+const CRM_POLL_MS = 4000;
 
 type HomePayload = {
   home: {
@@ -53,24 +56,48 @@ export default function AgentHomePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    void Promise.all([
-      fetch("/api/crm").then((r) => r.json()),
-      fetch("/api/campaigns/state").then((r) => r.json()),
-    ])
-      .then(([crm, state]) => {
+    let cancelled = false;
+    async function loadWorkspace(isPoll: boolean) {
+      try {
+        const [crm, state] = await Promise.all([
+          fetch("/api/crm", { cache: "no-store" }).then((r) => r.json()),
+          fetch("/api/campaigns/state", { cache: "no-store" }).then((r) =>
+            r.json(),
+          ),
+        ]);
+        if (cancelled) return;
         setData(crm?.home ?? null);
         setActivity(crm?.activity ?? state?.activity ?? null);
         setCampaigns(state?.campaigns ?? []);
         setLeads(state?.leads ?? []);
-      })
-      .catch(() => {
-        setData(null);
-        setActivity(null);
-        setCampaigns([]);
-        setLeads([]);
-      })
-      .finally(() => setLoading(false));
+      } catch {
+        if (!isPoll) {
+          setData(null);
+          setActivity(null);
+          setCampaigns([]);
+          setLeads([]);
+        }
+      } finally {
+        if (!cancelled && !isPoll) setLoading(false);
+      }
+    }
+    void loadWorkspace(false);
+    const timer = window.setInterval(() => {
+      void loadWorkspace(true);
+    }, CRM_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
+
+  const newestLeads = useMemo(
+    () =>
+      [...leads].sort((a, b) =>
+        String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
+      ),
+    [leads],
+  );
 
   if (loading) {
     return (
@@ -274,7 +301,7 @@ export default function AgentHomePage() {
         </div>
 
         <div className="grid gap-3">
-          {leads.slice(0, 5).length === 0 ? (
+          {newestLeads.slice(0, 5).length === 0 ? (
             <div className="rounded-[12px] border border-dashed border-[var(--altus-border)] bg-white p-6 text-sm text-[var(--altus-text-secondary)]">
               <p className="font-bold text-[var(--altus-text)]">No leads yet</p>
               <p className="mt-1">
@@ -283,7 +310,7 @@ export default function AgentHomePage() {
               </p>
             </div>
           ) : (
-            leads.slice(0, 5).map((lead) => (
+            newestLeads.slice(0, 5).map((lead) => (
               <Link
                 key={lead.id}
                 href={`/app/leads/${lead.id}`}
@@ -294,6 +321,11 @@ export default function AgentHomePage() {
                     <span className="rounded-full bg-[var(--altus-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--altus-blue)]">
                       {lead.operational_temperature ?? lead.temperature_key}
                     </span>
+                    {isTestLeadRecord(lead) ? (
+                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+                        Test lead
+                      </span>
+                    ) : null}
                     <span className="text-[10px] font-semibold uppercase text-[var(--altus-text-secondary)]">
                       {lead.attribution?.ad_provider ?? lead.attribution?.source ?? "—"}
                     </span>

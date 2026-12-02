@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isTestLeadRecord,
   leadAnswer,
   leadDisplayInitial,
   leadMatchesQuery,
@@ -72,6 +73,22 @@ describe("leadCommandCenterView", () => {
     expect(() => new NextBestActionService().recommend(lead)).not.toThrow();
     const nba = new NextBestActionService().recommend(lead);
     expect(nba.headline.length).toBeGreaterThan(0);
+  });
+
+  it("labels synthetic and TEST surname leads for founder inventory", () => {
+    expect(
+      isTestLeadRecord({
+        email: "ops@example.invalid",
+        last_name: "CrmVisTEST",
+      }),
+    ).toBe(true);
+    expect(
+      isTestLeadRecord({
+        email: "griffinjr25@gmail.com",
+        last_name: "Griffin",
+        compliance: {},
+      }),
+    ).toBe(false);
   });
 
   it("does not throw when searching leads without business_name", () => {

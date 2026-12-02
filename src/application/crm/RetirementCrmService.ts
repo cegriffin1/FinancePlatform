@@ -421,8 +421,11 @@ export class RetirementCrmService {
         nurture,
         aged_leads: agedLeads,
       },
-      priority_opportunities: sorted
+      // Recent / priority strip: keep open pipeline leads, newest first so
+      // founder home surfaces the latest Highwater submissions immediately.
+      priority_opportunities: [...leads]
         .filter((l) => !["WON", "LOST"].includes(l.pipeline_stage ?? ""))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .slice(0, 12),
     };
   }

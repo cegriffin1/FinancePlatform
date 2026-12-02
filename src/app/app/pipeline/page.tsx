@@ -17,7 +17,24 @@ export default function PipelinePage() {
   }
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    async function poll(isPoll: boolean) {
+      try {
+        const res = await fetch("/api/crm", { cache: "no-store" });
+        const json = await res.json();
+        if (!cancelled) setLeads(json.leads ?? []);
+      } catch {
+        if (!isPoll) setLeads([]);
+      }
+    }
+    void poll(false);
+    const timer = window.setInterval(() => {
+      void poll(true);
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   const byStage = useMemo(() => {

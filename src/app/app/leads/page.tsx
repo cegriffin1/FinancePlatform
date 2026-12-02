@@ -13,6 +13,7 @@ import {
   SpeedToLeadService,
 } from "@/application/crm/SpeedToLeadService";
 import {
+  isTestLeadRecord,
   leadAnswer,
   leadDisplayInitial,
   leadMatchesQuery,
@@ -37,6 +38,8 @@ type SortKey =
   | "waiting"
   | "recycling";
 
+type AuthenticityFilter = "all" | "genuine" | "test";
+
 type AttentionFilter =
   | null
   | "hot_need_contact"
@@ -52,6 +55,8 @@ type BuiltInView =
   | "no_response"
   | "recycling_soon"
   | "unassigned";
+
+const CRM_POLL_MS = 4000;
 
 function operationalOf(lead: SimLead): OperationalTemperature {
   return operationalTemperatureOf(lead);
@@ -148,22 +153,38 @@ export default function LeadCommandCenterPage() {
   const [campaigns, setCampaigns] = useState<SimCampaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<TempTab>("HOT");
-  const [sort, setSort] = useState<SortKey>("priority");
+  const [tab, setTab] = useState<TempTab>("ALL");
+  const [sort, setSort] = useState<SortKey>("newest");
+  const [authenticity, setAuthenticity] =
+    useState<AuthenticityFilter>("all");
   const [attention, setAttention] = useState<AttentionFilter>(null);
   const [view, setView] = useState<BuiltInView>("none");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [campaignFilter, setCampaignFilter] = useState("");
   const [channelFilter, setChannelFilter] = useState("");
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tempParam = params.get("temperature");
-    if (tempParam === "HOT" || tempParam === "MEDIUM" || tempParam === "COLD") {
+    if (
+      tempParam === "ALL" ||
+      tempParam === "HOT" ||
+      tempParam === "MEDIUM" ||
+      tempParam === "COLD"
+    ) {
       setTab(tempParam);
     }
     if (params.get("campaign")) setCampaignFilter(params.get("campaign")!);
     if (params.get("channel")) setChannelFilter(params.get("channel")!);
+    const authenticityParam = params.get("authenticity");
+    if (
+      authenticityParam === "all" ||
+      authenticityParam === "genuine" ||
+      authenticityParam === "test"
+    ) {
+      setAuthenticity(authenticityParam);
+    }
     if (params.get("view") === "unassigned") {
       setTab("UNASSIGNED");
       setView("unassigned");
@@ -171,13 +192,29 @@ export default function LeadCommandCenterPage() {
   }, []);
 
   useEffect(() => {
-    void fetch("/api/campaigns/state")
-      .then((r) => r.json())
-      .then((json) => {
+    let cancelled = false;
+    async function loadLeads(isPoll: boolean) {
+      try {
+        const res = await fetch("/api/campaigns/state", { cache: "no-store" });
+        const json = await res.json();
+        if (cancelled) return;
         setLeads(json.leads ?? []);
         setCampaigns(json.campaigns ?? []);
-        setLoading(false);
-      });
+        setLastSyncedAt(new Date().toISOString());
+      } catch {
+        /* keep prior inventory on transient poll failures */
+      } finally {
+        if (!cancelled && !isPoll) setLoading(false);
+      }
+    }
+    void loadLeads(false);
+    const timer = window.setInterval(() => {
+      void loadLeads(true);
+    }, CRM_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -200,6 +237,8 @@ export default function LeadCommandCenterPage() {
       cold: leads.filter((l) => operationalOf(l) === "COLD").length,
       recycling: leads.filter(isRecyclingSoon).length,
       unassigned: leads.filter(isUnassigned).length,
+      genuine: leads.filter((l) => !isTestLeadRecord(l)).length,
+      test: leads.filter((l) => isTestLeadRecord(l)).length,
     };
   }, [leads]);
 
@@ -218,6 +257,12 @@ export default function LeadCommandCenterPage() {
 
   const filtered = useMemo(() => {
     let list = [...leads];
+
+    if (authenticity === "genuine") {
+      list = list.filter((l) => !isTestLeadRecord(l));
+    } else if (authenticity === "test") {
+      list = list.filter((l) => isTestLeadRecord(l));
+    }
 
     if (campaignFilter) {
       list = list.filter((l) => l.campaign_id === campaignFilter);
@@ -300,12 +345,13 @@ export default function LeadCommandCenterPage() {
           daysSinceMeaningful(b) - daysSinceMeaningful(a)
         );
       }
-      // priority default
+      // priority: surface today's appointments and newest HOT leads first
       return (
+        Number(hasAppointmentToday(b)) - Number(hasAppointmentToday(a)) ||
         tempRank(operationalOf(b)) - tempRank(operationalOf(a)) ||
         slaRank(b) - slaRank(a) ||
-        opportunityScore(b) - opportunityScore(a) ||
-        daysSinceMeaningful(b) - daysSinceMeaningful(a)
+        b.created_at.localeCompare(a.created_at) ||
+        opportunityScore(b) - opportunityScore(a)
       );
     });
 
@@ -315,6 +361,7 @@ export default function LeadCommandCenterPage() {
     tab,
     query,
     sort,
+    authenticity,
     attention,
     view,
     campaignFilter,
@@ -335,6 +382,12 @@ export default function LeadCommandCenterPage() {
             Prioritize opportunities, follow up quickly and move qualified
             prospects toward a conversation.
           </p>
+          <p className="mt-1 text-xs text-[var(--altus-text-secondary)]">
+            Live inventory · auto-refreshes every {CRM_POLL_MS / 1000}s
+            {lastSyncedAt
+              ? ` · updated ${new Date(lastSyncedAt).toLocaleTimeString()}`
+              : ""}
+          </p>
         </div>
         <Link
           href="/app/campaigns/new"
@@ -342,6 +395,34 @@ export default function LeadCommandCenterPage() {
         >
           + Create Campaign
         </Link>
+      </div>
+
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Lead authenticity">
+        {(
+          [
+            ["all", "All Leads", counts.all],
+            ["genuine", "Genuine Leads", counts.genuine],
+            ["test", "Test Leads", counts.test],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setAuthenticity(key)}
+            className={cn(
+              "min-h-11 rounded-[10px] border px-3 py-2 text-sm font-semibold",
+              authenticity === key
+                ? "border-[var(--altus-blue)] bg-[var(--altus-soft)] text-[var(--altus-blue)]"
+                : "border-[var(--altus-border)] bg-white text-[var(--altus-text)]",
+            )}
+            aria-pressed={authenticity === key}
+          >
+            {label}{" "}
+            <span className="tabular-nums text-[var(--altus-text-secondary)]">
+              {count}
+            </span>
+          </button>
+        ))}
       </div>
 
       {/* Needs attention */}
@@ -519,14 +600,18 @@ export default function LeadCommandCenterPage() {
       ) : filtered.length === 0 ? (
         <div className="rounded-[12px] border border-dashed border-[var(--altus-border)] bg-white p-8">
           <p className="font-bold text-[var(--altus-text)]">
-            {tab === "HOT"
-              ? "No hot leads need attention"
-              : "No leads in this view"}
+            {authenticity === "test"
+              ? "No test leads in this view"
+              : tab === "HOT"
+                ? "No hot leads need attention"
+                : "No leads in this view"}
           </p>
           <p className="mt-1 text-sm text-[var(--altus-text-secondary)]">
-            {tab === "HOT"
-              ? "You're caught up."
-              : "Qualified opportunities appear here as prospects complete the assessment."}
+            {authenticity === "test"
+              ? "Synthetic and QA inquiries appear here when present."
+              : tab === "HOT"
+                ? "You're caught up — switch to All Leads to review every authorized submission."
+                : "Qualified opportunities appear here as prospects complete the assessment."}
           </p>
           <Link
             href="/app/campaigns/new"
@@ -593,13 +678,21 @@ function LeadRow({
   const nba = new NextBestActionService().recommend(lead);
   const meta = TAB_META[temp] ?? TAB_META.HOT;
   const initial = leadDisplayInitial(lead);
+  const isTest = isTestLeadRecord(lead);
 
   return (
     <tr className="border-t border-[var(--altus-border)]">
       <td className="px-4 py-3">
-        <div className="font-bold">
-          {lead.first_name || "Lead"}
-          {initial ? ` ${initial}.` : ""}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="font-bold">
+            {(lead.first_name || "Lead").trim()}
+            {initial ? ` ${initial}.` : ""}
+          </div>
+          {isTest ? (
+            <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+              Test lead
+            </span>
+          ) : null}
         </div>
         <div className="text-xs text-[var(--altus-text-secondary)]">
           Last: {timeAgo(lead.last_meaningful_interaction_at ?? lead.created_at)}
@@ -666,16 +759,24 @@ function LeadCard({
   const countdown = new SpeedToLeadService().formatCountdown(lead);
   const nba = new NextBestActionService().recommend(lead);
   const initial = leadDisplayInitial(lead);
+  const isTest = isTestLeadRecord(lead);
 
   return (
     <article className="rounded-[12px] border border-[var(--altus-border)] bg-white p-4 shadow-[var(--altus-shadow)]">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <span className="rounded-full bg-[var(--altus-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--altus-blue)]">
-            {meta.icon} {temp}
-          </span>
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-full bg-[var(--altus-soft)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--altus-blue)]">
+              {meta.icon} {temp}
+            </span>
+            {isTest ? (
+              <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+                Test lead
+              </span>
+            ) : null}
+          </div>
           <h2 className="mt-2 text-xl font-bold">
-            {lead.first_name || "Lead"}
+            {(lead.first_name || "Lead").trim()}
             {initial ? ` ${initial}.` : ""}
           </h2>
         </div>

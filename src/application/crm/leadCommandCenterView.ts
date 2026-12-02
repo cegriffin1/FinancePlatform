@@ -4,6 +4,7 @@
  */
 
 import type { OperationalTemperature } from "@/domain/types/lead-lifecycle";
+import { isSyntheticOrTestLead } from "@/application/auth/campaignLeadAccess";
 
 export type LeadCommandCenterLead = {
   temperature_key?: string | null;
@@ -16,7 +17,13 @@ export type LeadCommandCenterLead = {
   assessment_answers?: Record<string, unknown> | null;
   attribution?: Record<string, unknown> | null;
   created_at?: string | null;
+  compliance?: unknown;
 };
+
+/** Founder CRM label — synthetic / QA / test inquiry (still visible to unrestricted members). */
+export function isTestLeadRecord(lead: LeadCommandCenterLead): boolean {
+  return isSyntheticOrTestLead(lead);
+}
 
 export function operationalTemperatureOf(
   lead: LeadCommandCenterLead,
