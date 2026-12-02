@@ -72,9 +72,21 @@ export async function POST(request: Request) {
     forceSend: true,
   });
 
-  // Best-effort status refresh (delivered may lag).
-  await new Promise((r) => setTimeout(r, 1500));
-  const refreshed = await refreshAgentEmailDeliveryStatuses(10);
+  // Best-effort status refresh (delivered may lag several seconds).
+  let refreshed = 0;
+  for (let i = 0; i < 6; i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    refreshed += await refreshAgentEmailDeliveryStatuses(20);
+    const supabasePoll = createSupabaseServiceClient();
+    const { data: pollRows } = await supabasePoll
+      .from("agent_notification_outbox")
+      .select("status")
+      .eq("lead_id", syntheticLeadId);
+    const deliveredCount = (pollRows ?? []).filter(
+      (row) => row.status === "delivered",
+    ).length;
+    if (deliveredCount >= 2) break;
+  }
 
   const supabase = createSupabaseServiceClient();
   const { data: rows } = await supabase

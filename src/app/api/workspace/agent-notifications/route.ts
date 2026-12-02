@@ -48,6 +48,15 @@ export async function GET() {
   }
 
   await ensureDefaultAgentNotificationPreferences();
+  // Best-effort delivery status refresh for founder monitoring.
+  try {
+    const { refreshAgentEmailDeliveryStatuses } = await import(
+      "@/application/notifications/agentEmailNotifications"
+    );
+    await refreshAgentEmailDeliveryStatuses(30);
+  } catch {
+    /* ignore refresh errors */
+  }
   const supabase = createSupabaseServiceClient();
   const orgId = auth.organizationId ?? ALTUS_ORG_ID;
 

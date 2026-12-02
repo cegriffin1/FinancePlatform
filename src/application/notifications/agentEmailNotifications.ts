@@ -409,6 +409,17 @@ export async function processAgentEmailOutbox(options?: {
     }
 
     const supabase = createSupabaseServiceClient();
+    // Never replay known-invalid historical failures into a send storm.
+    await supabase
+      .from("agent_notification_outbox")
+      .update({
+        status: "suppressed",
+        last_error: "suppressed_invalid_key_backlog",
+        updated_at: new Date().toISOString(),
+      })
+      .in("status", ["queued", "retrying"])
+      .ilike("last_error", "%API key is invalid%");
+
     const now = new Date().toISOString();
     const { data: rows } = await supabase
       .from("agent_notification_outbox")
